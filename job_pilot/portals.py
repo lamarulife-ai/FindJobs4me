@@ -1467,7 +1467,6 @@ class JoobleAdapter(PortalAdapter):
                     status = 200
                 else:
                     try:
-                        import httpx as _httpx
                         raw = client._get_client().post(
                             url,
                             content=body,
