@@ -1,0 +1,358 @@
+<div align="center">
+
+# 🔍 FindJobs4me
+
+**A free, local-first, privacy-respecting job search & application tracker for India — no account, no subscription, no data upload.**
+
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue?logo=python)](https://www.python.org/)
+[![Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-blue?logo=windows)](https://www.microsoft.com/windows)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+[![Tests](https://img.shields.io/badge/Tests-35%20passing-brightgreen)](tests/)
+[![Portals](https://img.shields.io/badge/Job%20Sources-16%20portals-orange)](#5-job-sources--portals)
+
+</div>
+
+---
+
+FindJobs4me runs **entirely on your machine**. Upload your resume once → it auto-generates targeted search queries → pulls live listings from **16 job portals** in parallel → scores every job against your profile with an explainable 0–100 match score → helps you tailor your resume and track every application — all without touching a server or creating an account.
+
+---
+
+## 📋 Table of Contents
+
+1. [Why FindJobs4me?](#1-why-findjobs4me)
+2. [Features at a Glance](#2-features-at-a-glance)
+3. [Quick Start](#3-quick-start)
+4. [Configuration](#4-configuration-configtoml)
+5. [Job Sources & Portals](#5-job-sources--portals)
+6. [Explainable Scoring Engine](#6-explainable-scoring-engine)
+7. [Architecture Map](#7-architecture-map)
+8. [Running Tests & Linting](#8-running-tests--linting)
+9. [Contributing](#9-contributing)
+10. [Roadmap](#10-roadmap)
+11. [License](#11-license)
+
+---
+
+## 1. Why FindJobs4me?
+
+| Pain Point | How FindJobs4me Solves It |
+|------------|--------------------------|
+| "I search 5 portals manually every day" | Searches **16 portals in parallel**, deduplicates across sources, returns up to 120 scored results |
+| "Job boards show irrelevant results" | Parses your resume with AI, builds targeted queries, scores every job against your actual skills |
+| "I don't know why a job scored high/low" | Breaks down every score: `Role 24/30 · Skills 31/40 · Missing: Kubernetes, Terraform` |
+| "My resume data is on some server" | **Zero data upload.** Resume stays on your machine. No account. No telemetry. |
+| "I lose track of what I applied to" | Full lifecycle tracker: `queued → applied → interviewing → offer → rejected`, with follow-up reminders |
+| "Resume tailoring tools hallucinate skills" | Grounded tailor only reorders *existing* bullets — never invents experience you don't have |
+
+---
+
+## 2. Features at a Glance
+
+### 🤖 AI Resume Parsing (Local, On-Device)
+- Extracts name, email, phone, LinkedIn, GitHub, role, skills, experience, and education from `.pdf`, `.docx`, `.txt`, `.md` resumes
+- Uses **Needle 2** (`Cactus-Compute/needle2`, 45M params, 14 MB binary) with overlapping `540-char` micro-chunks for Needle 2's 256-token window
+- **Heuristic fallback** automatically activates if `libneedle.dll` is blocked by Windows Smart App Control — no crash, no data loss
+- Extracts up to **32 canonical skills** with synonym normalization (`"JS"` → `"JavaScript"`, `"postgres"` → `"PostgreSQL"`)
+
+### 🔎 Multi-Portal Search
+- **16 adapters** running in parallel — official APIs, ATS direct boards, RSS feeds, and best-effort scrapers
+- **Cross-portal deduplication** — same job from LinkedIn + Greenhouse = 1 card with all source links preserved
+- **Worldwide Remote mode** — toggle to search globally instead of India-only
+- Expandable **browser deep links** for portals that block programmatic access (Naukri, Indeed India, Foundit, Shine, etc.)
+
+### 📊 Explainable 4-Pillar Match Score
+- **Role & Domain Fit (30 pts)** — fuzzy title similarity with domain-mismatch guard
+- **Must-Have vs Nice-to-Have Skills (40 pts)** — JD skill tiers, weighted coverage, miss penalty
+- **Seniority & Experience (15 pts)** — JD experience range parsing vs. your years
+- **Region Proximity (15 pts)** — India state neighbor graph + remote proximity
+- **History Learning Boost (±5 pts)** — learns from your apply/skip history
+- Strict `38%` cap on `NON_IT` roles for IT profiles
+
+### ✍️ Grounded ATS Resume Tailor
+- Reorders existing resume bullets to match the target JD — **zero hallucinations**, grounded-only
+- Shows honest **Skill Gap Report** (what you have vs. what the JD wants)
+- **Before / After Diff** so you see exactly what changed
+- Exports clean **PDF** and **DOCX** files ready to submit
+
+### 📁 Full Application Lifecycle Tracker
+- Stages: `queued` → `applied` → `interviewing` → `offer` → `rejected` → `withdrawn` → `skipped`
+- Follow-up reminder banners when deadlines approach
+- **Saved Searches** — name and reuse filter presets
+- **CSV Export** for external tracking
+- **Delete All My Data** — one-click privacy wipe of all local SQLite data
+
+### 🎨 UI
+- Dark (Obsidian) and Light (Editorial White) WCAG AA+ themes
+- Portal Health Bar — live status of every adapter after each search
+- Needle 2 Trace Viewer — inspect every AI extraction operation
+
+---
+
+## 3. Quick Start
+
+### Prerequisites
+
+| Requirement | Details |
+|-------------|---------|
+| **OS** | Windows 10 / 11 (64-bit) |
+| **Python** | 3.12 or higher (verified on 3.14); must include `tkinter` |
+| **VC++ Runtime** | [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) — required by `libneedle.dll` |
+
+### ⚡ Easiest Launch (no terminal needed)
+
+Double-click **`Start FindJobs4me.bat`**.
+
+On first run it automatically:
+1. Creates a local `.venv`
+2. Installs all dependencies
+3. Starts the app
+
+Subsequent launches are instant. See [`HOW_TO_USE.html`](HOW_TO_USE.html) for a plain-language guide.
+
+### Developer Install
+
+```powershell
+# Clone the repo
+git clone https://github.com/lamarulife-ai/FindJobs4me.git
+cd FindJobs4me
+
+# Install dependencies
+pip install -r requirements.txt
+
+# Run
+python main.py
+```
+
+### Build Standalone `.exe` (Optional)
+
+```powershell
+pip install pyinstaller
+.\build_exe.ps1
+```
+
+---
+
+## 4. Configuration (`config.toml`)
+
+All settings live in [`config.toml`](config.toml) at the project root. The UI writes this file when you save settings — your customizations persist across launches.
+
+```toml
+[general]
+home_state = "All India (Equal)"   # or any Indian state/UT for proximity boost
+theme      = "dark"                # "dark" | "light"
+page_size  = 20                    # results per page
+
+[network]
+cache_ttl_seconds = 14400          # 4-hour HTTP cache (jobs don't change per-minute)
+http_retries      = 2
+
+[scoring]
+role_max               = 30        # max points for role/title match
+skills_max             = 40        # max points for skill coverage
+exp_max                = 15        # max points for experience fit
+region_max             = 15        # max points for location proximity
+remote_proximity_points = 12       # points for remote roles (sub-max of region_max)
+non_it_cap             = 38        # hard cap for non-IT jobs shown to IT profiles
+
+[portals]
+# Zero-auth ATS boards — add/remove company slugs freely
+greenhouse_boards        = ["groww", "razorpay", ...]
+ashby_companies          = ["setu", "cred", "darwinbox", ...]
+workable_companies       = ["swiggy", "freshworks", ...]
+smartrecruiters_companies = ["wipro", "hcltech", "mphasis", ...]
+
+# Optional free-tier API keys (register in 2 minutes)
+adzuna_app_id  = ""    # https://developer.adzuna.com
+adzuna_app_key = ""
+jooble_api_key = ""    # https://jooble.org/api/about
+```
+
+> **Tip:** `storage.use_appdata = true` moves all data files to `%APPDATA%\FindJobs4me` for a cleaner install. Override the path with `FINDJOBS4ME_DATA_DIR` environment variable.
+
+---
+
+## 5. Job Sources & Portals
+
+FindJobs4me searches **16 live sources** in parallel on every search.
+
+### Zero-Auth Official APIs (always active, no key needed)
+
+| Source | Type | Coverage |
+|--------|------|----------|
+| **Remotive** | JSON API | Worldwide remote tech roles |
+| **Jobicy** | JSON API | Remote jobs with `geo=india` + `industry` filters |
+| **Arbeitnow** | JSON API | Remote + visa-sponsored, keyword-filtered |
+| **Himalayas** | JSON API | Remote jobs with `UTC+05:30` timezone filter for India-friendly roles + salary data |
+| **Remote OK** | JSON API | Large remote board, keyword-filtered |
+| **We Work Remotely** | RSS feed | Tech remote board |
+| **Greenhouse** | ATS board API | 13 India-first + global companies (Groww, Razorpay, Freshworks, BrowserStack, Zepto, Meesho, Turing, GitLab…) |
+| **Ashby** | ATS board API | 15 India-funded + global startups (Cred, Darwinbox, Retool, Supabase, Linear…) |
+| **Workable** | ATS board API | 10 India companies (Swiggy, Chargebee, Freshworks, Hasura…) |
+| **SmartRecruiters** | ATS board API | 15 India IT + global companies (Wipro, HCL, Persistent, Typeform, Algolia…) |
+| **Lever** | ATS board API | Configurable company list (empty by default) |
+
+### Best-Effort Scrapers (active, may be rate-limited)
+
+| Source | Coverage |
+|--------|----------|
+| **LinkedIn India** | India jobs, serialized requests to avoid HTTP 429 |
+| **Internshala** | India jobs + internships |
+| **Freshersworld** | India fresher + experienced roles |
+
+### Free-Key APIs (activate by adding your key to `config.toml`)
+
+| Source | Key | Coverage |
+|--------|-----|----------|
+| **Adzuna India** | Free at [developer.adzuna.com](https://developer.adzuna.com) | Best free structured API for Indian city-level search, 1000 calls/day |
+| **Jooble** | Free at [jooble.org/api/about](https://jooble.org/api/about) | Broad India onsite + remote aggregator |
+
+### Browser Deep Links (1-click open)
+Naukri · Indeed India · Foundit (Monster) · Shine · TimesJobs · Apna · Hirist · Instahyre · Wellfound · Google Jobs · NCS (Govt)
+
+---
+
+## 6. Explainable Scoring Engine
+
+Every job gets a 0–100 score broken down into 4 pillars. You see the exact breakdown on every job card:
+
+```
+Match 78%  |  Role 22/30 · Skills 33/40 · Exp 15/15 · Region 11/15 · History +2
+Missing: Kubernetes, Terraform  ·  Matched: Python, FastAPI, PostgreSQL, Docker
+```
+
+**How it works:**
+
+1. **Role Fit** — `token_set_ratio` fuzzy match between your target role and job title, with a domain-mismatch penalty (a "Data Engineer" profile vs "Civil Engineer" job gets capped at 34% similarity even if both contain "Engineer")
+2. **Skill Coverage** — JD is split into must-have (title/requirements) vs. nice-to-have (last 25% of headerless JDs, or explicit "Nice to have" sections). Must-haves score 2–3× higher than nice-to-haves. Missing must-haves apply a penalty.
+3. **Experience Fit** — parses `"5–8 years"` / `"minimum 3 years"` / `"fresher"` from JD text and compares against your resume years.
+4. **Region Proximity** — full score for home state, 73% for neighboring states, 12/15 for remote, 0 for foreign-only roles.
+
+---
+
+## 7. Architecture Map
+
+```
+FindJobs4me/
+├── main.py                    # Windows HiDPI launcher
+├── config.toml                # All runtime settings
+├── requirements.txt
+├── build_exe.ps1              # PyInstaller build script
+├── HOW_TO_USE.html            # Non-technical user guide
+│
+├── job_pilot/
+│   ├── config.py              # TOML config loader/writer, data directory resolver
+│   ├── models.py              # CandidateProfile, JobOpportunity, Pydantic schemas
+│   ├── needle_engine.py       # Needle 2 resume parsing, query planning, JD briefs
+│   ├── resume_parser.py       # PDF/DOCX/TXT extractor + semantic micro-chunker
+│   ├── job_search.py          # Skill normalization, HTML cleaner, JD skill tiers
+│   ├── scoring.py             # 4-pillar explainable scorer
+│   ├── regions.py             # 36 Indian states/UTs, city map, neighbor graph
+│   ├── relevance.py           # IT vs NON-IT classifier, relative-date parser
+│   ├── http_cache.py          # httpx connection pool + SQLite TTL cache + rate limiter
+│   ├── portals.py             # 16 PortalAdapter plugins + orchestrator + deduplication
+│   ├── resume_tailor.py       # Grounded tailor, gap report, diff, PDF/DOCX export
+│   ├── database.py            # SQLite job tracker, saved searches, CSV export
+│   ├── applicator.py          # Portal launcher + clipboard Apply Kit
+│   ├── logging_setup.py       # Rotating file + console logger
+│   └── ui/
+│       ├── app_window.py      # Main application window
+│       ├── sidebar.py         # Resume upload, filters, search controls
+│       ├── stage.py           # Job card grid, pagination, portal health bar
+│       ├── components.py      # JobCard, FullJDModal, TailorModal, PortalLinksModal
+│       └── theme.py           # Dark/Light WCAG AA+ colour tokens
+│
+└── tests/                     # 35 pytest tests (offline MockTransport)
+    ├── conftest.py
+    ├── test_adapters_and_cache.py
+    ├── test_ats_adapters.py
+    ├── test_end_to_end.py
+    ├── test_extraction_and_tailoring.py
+    ├── test_scoring_and_properties.py
+    └── test_tracker_and_ui.py
+```
+
+---
+
+## 8. Running Tests & Linting
+
+```powershell
+# Lint (zero external calls, offline)
+ruff check main.py job_pilot tests
+
+# Test suite — all 35 tests use MockTransport, no real HTTP calls
+pytest tests -v
+
+# Or quick pass/fail
+pytest tests -q
+```
+
+All tests run **fully offline** using `httpx.MockTransport` — no internet connection needed, no API keys needed.
+
+---
+
+## 9. Contributing
+
+Contributions are welcome! Here are the highest-impact areas:
+
+### 🔥 High Priority
+- **More ATS company slugs** — Add Indian company slugs to `greenhouse_boards`, `ashby_companies`, `workable_companies`, or `smartrecruiters_companies` in `config.toml`. No code change needed.
+- **Resume parser improvements** — Better section detection for non-standard resume layouts in [`resume_parser.py`](job_pilot/resume_parser.py)
+- **Skill synonym map** — Add missing skills/aliases to `KNOWN_SKILLS` in [`job_search.py`](job_pilot/job_search.py)
+
+### 💡 Medium Priority
+- **New portal adapters** — Implement a new `PortalAdapter` subclass in [`portals.py`](job_pilot/portals.py). The interface is 1 method: `search(queries, locations, cities, scope, days, client, say, bypass_cache, worldwide_remote) → list[JobOpportunity]`
+- **Linux/macOS support** — The UI uses `CustomTkinter` which is cross-platform; the main gap is the `libneedle.dll` dependency
+- **Tests for new adapters** — Use `httpx.MockTransport` pattern from existing tests
+
+### How to Contribute
+
+```powershell
+# 1. Fork and clone
+git clone https://github.com/lamarulife-ai/FindJobs4me.git
+cd FindJobs4me
+
+# 2. Create a branch
+git checkout -b feature/add-naukrigulf-adapter
+
+# 3. Make changes and test
+pytest tests -q
+
+# 4. Submit a Pull Request
+```
+
+Please keep PRs focused — one adapter, one fix, or one improvement per PR. All new adapters must include at least one `MockTransport` test.
+
+---
+
+## 10. Roadmap
+
+| Priority | Feature | Status |
+|----------|---------|--------|
+| 🔥 | Naukri integration (requires unofficial scrape or partner API) | Investigating |
+| 🔥 | Adzuna India — unlock with free key for city-level India coverage | Config ready, needs key |
+| 🔥 | Jooble — unlock with free key for onsite India aggregation | Config ready, needs key |
+| 🟡 | Web UI / Electron wrapper for cross-platform support | Planned |
+| 🟡 | Auto-refresh background search (notify on new matches) | Planned |
+| 🟡 | JSearch / RapidAPI integration (Google for Jobs aggregation) | Planned |
+| 🟢 | macOS / Linux support (remove `libneedle.dll` dependency) | Backlog |
+| 🟢 | Resume version manager (keep multiple tailored variants) | Backlog |
+| 🟢 | Bulk apply with pre-filled form detection | Backlog |
+
+---
+
+## 11. License
+
+MIT License — see [LICENSE](LICENSE). Free to use, modify, and distribute, including commercially, with attribution.
+
+---
+
+<div align="center">
+
+**Built for Indian job seekers. Runs locally. Costs nothing.**
+
+If this tool helped you land an interview, ⭐ star the repo — it helps others find it.
+
+[Report a Bug](../../issues) · [Request a Feature](../../issues) · [Add a Portal](../../pulls)
+
+</div>

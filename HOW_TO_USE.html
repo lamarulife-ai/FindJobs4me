@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FindJobs4me — Simple Setup &amp; User Guide</title>
+  <style>
+    :root {
+      --bg: #0b0e12;
+      --surface: #141922;
+      --surface-alt: #0f131a;
+      --border: #263041;
+      --text: #f5f7fa;
+      --text-sec: #c9d3df;
+      --muted: #93a1b3;
+      --accent: #34d399;
+      --info: #7dd3fc;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.7;
+      padding: 36px 18px;
+      font-size: 16px;
+    }
+    .container { max-width: 880px; margin: 0 auto; }
+    header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 30px 34px;
+      margin-bottom: 22px;
+    }
+    h1 { margin: 0 0 10px; font-size: 30px; }
+    .subtitle { color: var(--muted); margin: 0; font-size: 16px; }
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 26px 34px;
+      margin-bottom: 20px;
+    }
+    h2 {
+      margin: 0 0 16px;
+      font-size: 21px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    h3 { margin: 18px 0 8px; font-size: 17px; color: var(--info); }
+    p, li { color: var(--text-sec); font-size: 16px; }
+    ol, ul { padding-left: 24px; margin: 10px 0; }
+    li { margin-bottom: 10px; }
+    code {
+      font-family: Consolas, "Courier New", monospace;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      padding: 2px 7px;
+      border-radius: 6px;
+      color: var(--accent);
+      font-size: 14px;
+    }
+    .step {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin: 12px 0;
+    }
+    .step-num {
+      flex: 0 0 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #06281c;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      margin-top: 2px;
+    }
+    .step p { margin: 4px 0; }
+    .step strong { color: var(--text); }
+    .easy {
+      background: #0b2e22;
+      border: 1px solid #1d5a43;
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin: 14px 0;
+    }
+    .easy p { color: #d7f7e9; margin: 6px 0; }
+    .note {
+      background: #112238;
+      border: 1px solid #24507a;
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin: 14px 0;
+    }
+    .note p { color: #dbefff; margin: 6px 0; }
+    .warn {
+      background: #2d2109;
+      border: 1px solid #6b5113;
+      border-radius: 12px;
+      padding: 14px 18px;
+      margin: 14px 0;
+    }
+    .warn p { color: #ffe9b8; margin: 6px 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 15.5px; }
+    th, td {
+      text-align: left;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border);
+      color: var(--text-sec);
+      vertical-align: top;
+    }
+    th { color: var(--text); background: var(--surface-alt); }
+    .big { font-size: 17px; color: var(--text); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>FindJobs4me — Simple Setup &amp; User Guide</h1>
+      <p class="subtitle">
+        No technical knowledge needed. Follow the steps in order and you will be ready in a few minutes.
+      </p>
+    </header>
+
+    <section>
+      <h2>1. What you need</h2>
+      <ul>
+        <li>A Windows 10 or Windows 11 computer.</li>
+        <li>An internet connection (to find job openings).</li>
+        <li>Your resume file — a PDF or a Word document (.docx). No resume handy? You can click <strong>Load Sample PDF</strong> and try the app with an example.</li>
+      </ul>
+      <p class="big">That is all. No account, no sign-up, no subscription.</p>
+    </section>
+
+    <section>
+      <h2>2. Open the app (one-time setup)</h2>
+
+      <div class="easy">
+        <p><strong>Easiest way — if you were given the ready-made app</strong></p>
+        <p>Double-click <strong>FindJobs4me.exe</strong>. That's it.</p>
+        <p>If a blue window says “Windows protected your PC”, click <strong>More info</strong>, then <strong>Run anyway</strong>. This is normal for small independent apps and does not mean anything is wrong.</p>
+      </div>
+
+      <h3>If you have the folder version instead</h3>
+      <div class="step">
+        <div class="step-num">1</div>
+        <div>
+          <strong>Double-click <code>Start FindJobs4me.bat</code></strong>
+          <p>A black window will open and say “First time setup”. It installs everything by itself. This takes a few minutes and needs internet. You only do this once.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div>
+          <strong>Wait for the app window to appear</strong>
+          <p>The first start can take up to a minute. Next time it opens almost instantly — just double-click the same file again.</p>
+        </div>
+      </div>
+
+      <div class="warn">
+        <p><strong>If the black window says Python is not installed:</strong> install it from <code>https://www.python.org/downloads/windows/</code> and tick the box <strong>“Add python.exe to PATH”</strong> during installation. Then double-click <code>Start FindJobs4me.bat</code> again.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>3. Use the app (first time, 5 steps)</h2>
+
+      <div class="step">
+        <div class="step-num">1</div>
+        <div>
+          <strong>Add your resume</strong>
+          <p>Click <strong>Upload Resume (PDF / DOCX)</strong> and pick your file. Or click <strong>Load Sample PDF</strong> just to look around.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div>
+          <strong>Check your details</strong>
+          <p>A window shows what the app understood: your job role, years of experience, state, and skills. Correct anything that looks wrong, then click the confirm button. You can also type these details directly in the left panel.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div>
+          <strong>Get job openings</strong>
+          <p>Click <strong>Reload Jobs</strong> (or press <strong>F5</strong>). Wait up to a minute while it checks several job websites. Jobs appear in the middle with a match score from 0% to 100%.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">4</div>
+        <div>
+          <strong>Look at a job you like</strong>
+          <p>Click <strong>View Full JD</strong> to read the complete job description. The app also shows which skills the employer wants and which ones your resume already has.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">5</div>
+        <div>
+          <strong>Apply</strong>
+          <p>Click <strong>Apply (Open Portal)</strong>. The job website opens in your browser so you can apply there. The app records it under <strong>Applied History</strong> so you can track interviews and offers later.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. What the buttons mean</h2>
+      <table>
+        <tr><th>Button</th><th>What it does</th></tr>
+        <tr><td><strong>Reload Jobs / F5</strong></td><td>Finds fresh job openings from the internet.</td></tr>
+        <tr><td><strong>Location</strong></td><td>Choose “All India”, one state, or tick <strong>Remote job around the world</strong> for work-from-home jobs anywhere.</td></tr>
+        <tr><td><strong>Posted</strong></td><td>Show only recent jobs (last 7 days, last 30 days, last 3 months).</td></tr>
+        <tr><td><strong>Type</strong></td><td>Show IT jobs first, IT only, or Non-IT only.</td></tr>
+        <tr><td><strong>Tailor Resume</strong></td><td>Makes a version of your resume that matches one job. It only re-arranges what is already in your resume — it never invents skills. You can save it as PDF or Word.</td></tr>
+        <tr><td><strong>Skip</strong></td><td>Hides a job you are not interested in. You can restore it later.</td></tr>
+        <tr><td><strong>Applied History</strong></td><td>All jobs you applied to. Mark them as Interviewing, Offer, Rejected, etc. A banner reminds you when a follow-up is due.</td></tr>
+        <tr><td><strong>Export CSV</strong></td><td>Saves your application list as a spreadsheet (opens in Excel).</td></tr>
+        <tr><td><strong>Delete All My Data</strong></td><td>Removes your resume, job history, and settings from this computer. Use it before giving the computer away.</td></tr>
+      </table>
+    </section>
+
+    <section>
+      <h2>5. Common questions</h2>
+      <h3>Windows showed a warning when I opened the app</h3>
+      <p>Click <strong>More info → Run anyway</strong>. Small apps downloaded from the internet often show this warning. It does not mean the app is unsafe.</p>
+
+      <h3>The app says “Fallback Mode”</h3>
+      <p>Nothing is broken. Windows blocked the small AI file, so the app uses a simpler built-in reader instead. Everything still works.</p>
+
+      <h3>No jobs appeared</h3>
+      <ul>
+        <li>Click <strong>Reload Jobs</strong> again and wait a minute.</li>
+        <li>Change <strong>Posted</strong> to “Any time”.</li>
+        <li>Clear the search box (the small keyword filter).</li>
+        <li>Make sure you are connected to the internet.</li>
+      </ul>
+
+      <h3>Is my data private?</h3>
+      <p>Yes. Your resume, applications, and settings stay on your own computer. Nothing is uploaded to any server. You can erase everything with <strong>Delete All My Data</strong>.</p>
+
+      <h3>How do I update the app?</h3>
+      <p>Replace the folder with the new version. If you use the folder version, delete the <code>.venv</code> folder inside and double-click <code>Start FindJobs4me.bat</code> again.</p>
+    </section>
+  </div>
+</body>
+</html>

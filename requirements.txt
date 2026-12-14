@@ -1,0 +1,12 @@
+# Pinned core dependencies for FindJobs4me (verified on Windows x64, Python 3.12 / 3.14)
+cactus-needle==3.2.10
+customtkinter==6.0.0
+pydantic==2.13.5
+httpx==0.28.1
+lxml==6.1.2
+RapidFuzz==3.14.7
+pymupdf==1.28.2
+pypdf==6.16.2
+python-docx==1.2.0
+pyperclip==1.11.0
+reportlab==5.0.1

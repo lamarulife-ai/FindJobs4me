@@ -1,0 +1,241 @@
+"""Portable configuration management (config.toml + %APPDATA% / project-relative data paths)."""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+@dataclass
+class ScoringWeights:
+    """Configurable maximum point weights for the 4-pillar match score (sum = 100)."""
+
+    role_max: int = 30
+    skills_max: int = 40
+    exp_max: int = 15
+    region_max: int = 15
+    remote_proximity_points: int = 12
+    non_it_cap: int = 38
+
+
+@dataclass
+class AppConfig:
+    """Application settings loaded from config.toml with safe defaults."""
+
+    home_state: str = "All India (Equal)"
+    theme: str = "dark"  # "dark" | "light"
+    use_appdata: bool = False
+    # 4-hour TTL — jobs don't change minute-to-minute; prevents hammering portals
+    cache_ttl_seconds: int = 14400
+    http_retries: int = 2
+    chunk_max_chars: int = 540
+    chunk_overlap_chars: int = 90
+    page_size: int = 20
+    followup_default_days: int = 7
+    copy_apply_kit: bool = False
+    greenhouse_boards: list[str] = field(
+        default_factory=lambda: [
+            # India-first companies
+            "groww", "razorpay", "freshworks", "browserstack", "zepto",
+            "meesho", "moengage", "innovaccer", "postman",
+            # Global / open-to-India
+            "hackerrank", "turing", "gitlab", "canonical",
+        ]
+    )
+    lever_companies: list[str] = field(default_factory=list)
+    # Ashby public board slugs (no key needed)
+    ashby_companies: list[str] = field(
+        default_factory=lambda: [
+            "setu", "khatabook", "zepto-2", "slice", "cred", "darwinbox",
+            "sprinklr", "postman", "moengage", "browserstack",
+            "retool", "linear", "vercel", "dbt-labs", "supabase",
+        ]
+    )
+    # Workable public board slugs (no key needed)
+    workable_companies: list[str] = field(
+        default_factory=lambda: [
+            "swiggy", "dunzo", "razorpay", "chargebee", "freshworks",
+            "clari", "hasura", "leadsquared", "niyo", "smallcase",
+        ]
+    )
+    # Adzuna free API credentials — register free at https://developer.adzuna.com
+    adzuna_app_id: str = ""
+    adzuna_app_key: str = ""
+    # Jooble free API key — register free at https://jooble.org/api/about
+    jooble_api_key: str = ""
+    # SmartRecruiters public board slugs (no key needed)
+    smartrecruiters_companies: list[str] = field(
+        default_factory=lambda: [
+            # India-hiring companies
+            "mphasis", "wipro", "hcltech", "hexaware", "ltimindtree",
+            "persistent", "coforge", "infoedge", "makemytrip", "swiggy",
+            # Global remote-first
+            "contentful", "typeform", "algolia", "squarespace", "1password",
+        ]
+    )
+    weights: ScoringWeights = field(default_factory=ScoringWeights)
+
+    def data_dir(self) -> Path:
+        env_override = (
+            os.environ.get("FINDJOBS4ME_DATA_DIR", "").strip()
+            or os.environ.get("NEEDLE_JOB_PILOT_DATA_DIR", "").strip()
+        )
+        if env_override:
+            path = Path(env_override)
+        elif self.use_appdata:
+            appdata = os.environ.get("APPDATA")
+            base = Path(appdata) if appdata else (Path.home() / ".config")
+            path = base / "FindJobs4me"
+            legacy = base / "Needle2JobPilot"
+            if not path.exists() and legacy.exists():
+                path = legacy
+        else:
+            path = PROJECT_ROOT / "data"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def db_path(self) -> Path:
+        return self.data_dir() / "job_pilot.db"
+
+    def cache_db_path(self) -> Path:
+        return self.data_dir() / "http_cache.db"
+
+    def tailored_dir(self) -> Path:
+        path = self.data_dir() / "tailored_resumes"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def logs_dir(self) -> Path:
+        path = self.data_dir() / "logs"
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+
+def default_config_path() -> Path:
+    env_cfg = os.environ.get("FINDJOBS4ME_CONFIG", "").strip() or os.environ.get(
+        "NEEDLE_JOB_PILOT_CONFIG", ""
+    ).strip()
+    if env_cfg:
+        return Path(env_cfg)
+    local_cfg = PROJECT_ROOT / "config.toml"
+    if local_cfg.exists():
+        return local_cfg
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        for app_cfg in (
+            Path(appdata) / "FindJobs4me" / "config.toml",
+            Path(appdata) / "Needle2JobPilot" / "config.toml",
+        ):
+            if app_cfg.exists():
+                return app_cfg
+    return local_cfg
+
+
+def load_config(path: Path | None = None) -> AppConfig:
+    """Load AppConfig from TOML, falling back cleanly to defaults."""
+    cfg_path = path or default_config_path()
+    cfg = AppConfig()
+    if not cfg_path.exists():
+        return cfg
+
+    try:
+        raw = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
+    except Exception:
+        return cfg
+
+    general = raw.get("general") or {}
+    storage = raw.get("storage") or {}
+    network = raw.get("network") or {}
+    extraction = raw.get("extraction") or {}
+    scoring = raw.get("scoring") or {}
+    portals = raw.get("portals") or {}
+
+    cfg.home_state = str(general.get("home_state") or cfg.home_state)
+    raw_theme = str(general.get("theme") or cfg.theme).strip().lower()
+    cfg.theme = "light" if raw_theme in ("light", "white") else "dark"
+    cfg.page_size = max(5, int(general.get("page_size") or cfg.page_size))
+    cfg.followup_default_days = max(1, int(general.get("followup_default_days") or cfg.followup_default_days))
+    cfg.copy_apply_kit = bool(general.get("copy_apply_kit", cfg.copy_apply_kit))
+
+    if isinstance(portals.get("greenhouse_boards"), list):
+        cfg.greenhouse_boards = [str(b).strip() for b in portals["greenhouse_boards"] if str(b).strip()]
+    if isinstance(portals.get("lever_companies"), list):
+        cfg.lever_companies = [str(c).strip() for c in portals["lever_companies"] if str(c).strip()]
+    if isinstance(portals.get("ashby_companies"), list):
+        cfg.ashby_companies = [str(c).strip() for c in portals["ashby_companies"] if str(c).strip()]
+    if isinstance(portals.get("workable_companies"), list):
+        cfg.workable_companies = [str(c).strip() for c in portals["workable_companies"] if str(c).strip()]
+    cfg.adzuna_app_id = str(portals.get("adzuna_app_id") or cfg.adzuna_app_id).strip()
+    cfg.adzuna_app_key = str(portals.get("adzuna_app_key") or cfg.adzuna_app_key).strip()
+    cfg.jooble_api_key = str(portals.get("jooble_api_key") or cfg.jooble_api_key).strip()
+    if isinstance(portals.get("smartrecruiters_companies"), list):
+        cfg.smartrecruiters_companies = [str(c).strip() for c in portals["smartrecruiters_companies"] if str(c).strip()]
+
+    cfg.use_appdata = bool(storage.get("use_appdata", cfg.use_appdata))
+
+    cfg.cache_ttl_seconds = max(0, int(network.get("cache_ttl_seconds", cfg.cache_ttl_seconds)))
+    cfg.http_retries = max(0, int(network.get("http_retries", cfg.http_retries)))
+
+    cfg.chunk_max_chars = max(240, int(extraction.get("chunk_max_chars", cfg.chunk_max_chars)))
+    cfg.chunk_overlap_chars = max(0, min(180, int(extraction.get("chunk_overlap_chars", cfg.chunk_overlap_chars))))
+
+    cfg.weights = ScoringWeights(
+        role_max=int(scoring.get("role_max", cfg.weights.role_max)),
+        skills_max=int(scoring.get("skills_max", cfg.weights.skills_max)),
+        exp_max=int(scoring.get("exp_max", cfg.weights.exp_max)),
+        region_max=int(scoring.get("region_max", cfg.weights.region_max)),
+        remote_proximity_points=int(scoring.get("remote_proximity_points", cfg.weights.remote_proximity_points)),
+        non_it_cap=int(scoring.get("non_it_cap", cfg.weights.non_it_cap)),
+    )
+    return cfg
+
+
+def save_config(cfg: AppConfig, path: Path | None = None) -> Path:
+    """Persist AppConfig to TOML using clean deterministic formatting."""
+    cfg_path = path or default_config_path()
+    cfg_path.parent.mkdir(parents=True, exist_ok=True)
+    safe_state = cfg.home_state.replace('"', '\\"')
+
+    def _list(items: list[str]) -> str:
+        return ", ".join(f'"{b}"' for b in items)
+
+    ashby = _list(cfg.ashby_companies)
+    workable = _list(cfg.workable_companies)
+    content = (
+        "[general]\n"
+        f'home_state = "{safe_state}"\n'
+        f'theme = "{cfg.theme}"\n'
+        f"page_size = {cfg.page_size}\n"
+        f"followup_default_days = {cfg.followup_default_days}\n"
+        f"copy_apply_kit = {'true' if cfg.copy_apply_kit else 'false'}\n\n"
+        "[storage]\n"
+        f"use_appdata = {'true' if cfg.use_appdata else 'false'}\n\n"
+        "[network]\n"
+        f"cache_ttl_seconds = {cfg.cache_ttl_seconds}\n"
+        f"http_retries = {cfg.http_retries}\n\n"
+        "[extraction]\n"
+        f"chunk_max_chars = {cfg.chunk_max_chars}\n"
+        f"chunk_overlap_chars = {cfg.chunk_overlap_chars}\n\n"
+        "[scoring]\n"
+        f"role_max = {cfg.weights.role_max}\n"
+        f"skills_max = {cfg.weights.skills_max}\n"
+        f"exp_max = {cfg.weights.exp_max}\n"
+        f"region_max = {cfg.weights.region_max}\n"
+        f"remote_proximity_points = {cfg.weights.remote_proximity_points}\n"
+        f"non_it_cap = {cfg.weights.non_it_cap}\n\n"
+        "[portals]\n"
+        f"greenhouse_boards = [{_list(cfg.greenhouse_boards)}]\n"
+        f"lever_companies = [{_list(cfg.lever_companies)}]\n"
+        f"ashby_companies = [{ashby}]\n"
+        f"workable_companies = [{workable}]\n"
+        f"smartrecruiters_companies = [{_list(cfg.smartrecruiters_companies)}]\n"
+        f'adzuna_app_id = "{cfg.adzuna_app_id}"\n'
+        f'adzuna_app_key = "{cfg.adzuna_app_key}"\n'
+        f'jooble_api_key = "{cfg.jooble_api_key}"\n'
+    )
+    cfg_path.write_text(content, encoding="utf-8")
+    return cfg_path

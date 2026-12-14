@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "findjobs4me"
+version = "1.1.0"
+description = "FindJobs4me — Local AI Resume Analyzer, India & Worldwide Remote Job Finder, and Guarded Resume Tailor powered by Needle 2"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.12"
+dependencies = [
+    "cactus-needle==3.2.10",
+    "customtkinter==6.0.0",
+    "pydantic==2.13.5",
+    "httpx==0.28.1",
+    "lxml==6.1.2",
+    "RapidFuzz==3.14.7",
+    "pymupdf==1.28.2",
+    "pypdf==6.16.2",
+    "python-docx==1.2.0",
+    "pyperclip==1.11.0",
+    "reportlab==5.0.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "hypothesis>=6.100",
+    "ruff>=0.8",
+]
+
+[project.scripts]
+findjobs4me = "main:main"
+
+[tool.setuptools]
+py-modules = ["main"]
+
+[tool.setuptools.packages.find]
+include = ["job_pilot*", "sample_data*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]  # tests bootstrap sys.path before importing the package
