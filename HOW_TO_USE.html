@@ -136,7 +136,9 @@
     <section>
       <h2>1. What you need</h2>
       <ul>
-        <li>A Windows 10 or Windows 11 computer.</li>
+        <li>A Windows 10 or Windows 11 computer (64-bit).</li>
+        <li><strong>Python 3.12 or higher</strong> (must include <code>tkinter</code>).</li>
+        <li><strong>Microsoft Visual C++ Redistributable x64</strong> (required by local AI extraction).</li>
         <li>An internet connection (to find job openings).</li>
         <li>Your resume file — a PDF or a Word document (.docx). No resume handy? You can click <strong>Load Sample PDF</strong> and try the app with an example.</li>
       </ul>
@@ -147,29 +149,29 @@
       <h2>2. Open the app (one-time setup)</h2>
 
       <div class="easy">
-        <p><strong>Easiest way — if you were given the ready-made app</strong></p>
-        <p>Double-click <strong>FindJobs4me.exe</strong>. That's it.</p>
-        <p>If a blue window says “Windows protected your PC”, click <strong>More info</strong>, then <strong>Run anyway</strong>. This is normal for small independent apps and does not mean anything is wrong.</p>
+        <p><strong>Easiest way — using the startup script</strong></p>
+        <p>Double-click <strong><code>Start FindJobs4me.bat</code></strong>.</p>
+        <p>On first run, it automatically creates a virtual environment, installs dependencies, and launches the app.</p>
       </div>
 
-      <h3>If you have the folder version instead</h3>
+      <h3>Developer / Terminal Install (Alternative)</h3>
       <div class="step">
         <div class="step-num">1</div>
         <div>
-          <strong>Double-click <code>Start FindJobs4me.bat</code></strong>
-          <p>A black window will open and say “First time setup”. It installs everything by itself. This takes a few minutes and needs internet. You only do this once.</p>
+          <strong>Install dependencies:</strong>
+          <p><code>pip install -r requirements.txt</code></p>
         </div>
       </div>
       <div class="step">
         <div class="step-num">2</div>
         <div>
-          <strong>Wait for the app window to appear</strong>
-          <p>The first start can take up to a minute. Next time it opens almost instantly — just double-click the same file again.</p>
+          <strong>Run the app:</strong>
+          <p><code>python main.py</code></p>
         </div>
       </div>
 
       <div class="warn">
-        <p><strong>If the black window says Python is not installed:</strong> install it from <code>https://www.python.org/downloads/windows/</code> and tick the box <strong>“Add python.exe to PATH”</strong> during installation. Then double-click <code>Start FindJobs4me.bat</code> again.</p>
+        <p><strong>Prerequisite note:</strong> If Python is not installed, install it from <code>https://www.python.org/downloads/windows/</code> and tick <strong>“Add Python to PATH”</strong>. Ensure the VC++ Redistributable is installed if needed.</p>
       </div>
     </section>
 
