@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://lamarulife-ai.github.io/FindJobs4me/sitemap.xml

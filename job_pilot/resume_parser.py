@@ -58,9 +58,38 @@ def extract_resume_text(file_path: str | Path) -> str:
         raise ValueError(f"Unsupported resume format '{suffix}'. Please upload PDF, DOCX, or TXT.")
 
     cleaned = _normalize_text(raw_text)
+    if len(cleaned.strip()) < 30 and suffix == ".pdf":
+        ocr_text = _ocr_pdf_if_available(path)
+        if ocr_text:
+            cleaned = _normalize_text(ocr_text)
     if len(cleaned.strip()) < 30:
-        raise ValueError("Could not extract readable text from the uploaded resume (is it a scanned image PDF?).")
+        raise ValueError(
+            "Could not extract readable text from the uploaded resume (is it a scanned image PDF?). "
+            "Export your resume as a text-based PDF or .docx, or install Tesseract OCR."
+        )
     return cleaned
+
+
+def _ocr_pdf_if_available(path: Path) -> str:
+    """Best-effort local OCR for scanned image PDFs when pytesseract + Pillow are installed."""
+    try:
+        import io
+
+        import pymupdf
+        import pytesseract
+        from PIL import Image
+
+        pages_text: list[str] = []
+        with pymupdf.open(str(path)) as doc:
+            for page in doc[:5]:  # cap at 5 pages for snappy local UX
+                pix = page.get_pixmap(dpi=200)
+                img = Image.open(io.BytesIO(pix.tobytes("png")))
+                txt = pytesseract.image_to_string(img)
+                if txt and txt.strip():
+                    pages_text.append(txt.strip())
+        return "\n".join(pages_text)
+    except Exception:
+        return ""
 
 
 def _read_pdf(path: Path) -> str:

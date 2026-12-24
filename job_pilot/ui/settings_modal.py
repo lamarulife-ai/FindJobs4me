@@ -65,8 +65,9 @@ class SettingsModal(ctk.CTkToplevel):
         self.configure(fg_color=T.BG_CANVAS)
         self.transient(master)
         T.apply_window_icon(self)
-        self.grab_set()
         self.bind("<Escape>", lambda _e: self.destroy())
+        self.lift()
+        self.focus_set()
 
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
@@ -348,7 +349,26 @@ class SettingsModal(ctk.CTkToplevel):
             font=ctk.CTkFont(T.FONT_UI, 12),
             justify="left",
             anchor="w",
-        ).grid(row=0, column=0, columnspan=2, sticky="ew", padx=8, pady=(6, 12))
+        ).grid(row=0, column=0, columnspan=2, sticky="ew", padx=8, pady=(6, 8))
+
+        if not (cfg.adzuna_app_id and cfg.adzuna_app_key) or not cfg.jooble_api_key:
+            tip_box = ctk.CTkFrame(
+                scroll,
+                fg_color=T.BADGE_INFO_BG,
+                corner_radius=T.RADIUS_SM,
+                border_width=1,
+                border_color=T.BADGE_INFO_FG,
+            )
+            tip_box.grid(row=0, column=0, columnspan=2, sticky="ew", padx=8, pady=(50, 10))
+            ctk.CTkLabel(
+                tip_box,
+                text="Tip: Adzuna & Jooble are 100% free (2-min signup) and dramatically improve Indian city-level job coverage.",
+                text_color=T.BADGE_INFO_FG,
+                font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
+                anchor="w",
+                justify="left",
+                wraplength=640,
+            ).pack(fill="x", padx=12, pady=8)
 
         ctk.CTkLabel(scroll, text="Adzuna App ID", text_color=T.TEXT_SECONDARY, font=ctk.CTkFont(T.FONT_UI, 12, "bold")).grid(
             row=1, column=0, sticky="w", padx=8, pady=6

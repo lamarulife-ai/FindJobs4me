@@ -453,8 +453,9 @@ class FullJDModal(ctk.CTkToplevel):
         self.configure(fg_color=T.BG_CANVAS)
         self.transient(master)
         T.apply_window_icon(self)
-        self.grab_set()
         self.bind("<Escape>", lambda _e: self.destroy())
+        self.lift()
+        self.focus_set()
 
         self.grid_columnconfigure(0, weight=1)
         scam_warnings = check_posting(job.full_description)
@@ -735,8 +736,9 @@ class ReviewProfileModal(ctk.CTkToplevel):
         self.configure(fg_color=T.BG_CANVAS)
         self.transient(master)
         T.apply_window_icon(self)
-        self.grab_set()
         self.bind("<Escape>", lambda _e: self.destroy())
+        self.lift()
+        self.focus_set()
 
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
@@ -931,8 +933,9 @@ class TailorResumeModal(ctk.CTkToplevel):
         self.configure(fg_color=T.BG_CANVAS)
         self.transient(master)
         T.apply_window_icon(self)
-        self.grab_set()
         self.bind("<Escape>", lambda _e: self.destroy())
+        self.lift()
+        self.focus_set()
 
         self._plan = self.tailor.build_plan(profile, job)
         self._last_exported_path: Path | None = None

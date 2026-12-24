@@ -421,7 +421,13 @@ class FindJobs4meApp(ctk.CTk):
         self.status_lbl.configure(text="Filters reset.")
 
     def _on_settings_clicked(self) -> None:
-        SettingsModal(
+        existing = getattr(self, "_settings_modal", None)
+        if existing is not None and existing.winfo_exists():
+            existing.deiconify()
+            existing.lift()
+            existing.focus_force()
+            return
+        self._settings_modal = SettingsModal(
             self,
             config=self.config,
             cache_stats_fn=self.search_service.cache.stats,
