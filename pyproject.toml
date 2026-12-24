@@ -8,6 +8,9 @@ version = "1.1.0"
 description = "FindJobs4me — Local AI Resume Analyzer, India & Worldwide Remote Job Finder, and Guarded Resume Tailor powered by Needle 2"
 readme = "README.md"
 license = {text = "MIT"}
+authors = [
+    {name = "lamarulife-ai", email = "277829300+lamarulife-ai@users.noreply.github.com"},
+]
 requires-python = ">=3.12"
 dependencies = [
     "cactus-needle==3.2.10",
@@ -33,6 +36,12 @@ dev = [
 
 [project.scripts]
 findjobs4me = "main:main"
+
+[project.urls]
+Homepage = "https://github.com/lamarulife-ai/FindJobs4me"
+Repository = "https://github.com/lamarulife-ai/FindJobs4me"
+Issues = "https://github.com/lamarulife-ai/FindJobs4me/issues"
+Changelog = "https://github.com/lamarulife-ai/FindJobs4me/blob/main/README.md#11-changelog"
 
 [tool.setuptools]
 py-modules = ["main"]
