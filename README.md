@@ -9,12 +9,17 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 [![Tests](https://img.shields.io/badge/Tests-64%20passing-brightgreen)](tests/)
 [![Portals](https://img.shields.io/badge/Job%20Sources-16%20portals-orange)](#5-job-sources--portals)
+[![Homepage](https://img.shields.io/badge/Homepage-GitHub%20Pages-34D399)](https://lamarulife-ai.github.io/FindJobs4me/)
 
 </div>
 
 ---
 
 FindJobs4me runs **entirely on your machine**. Upload your resume once → it auto-generates targeted search queries → pulls live listings from **16 job portals** in parallel → scores every job against your profile with an explainable 0–100 match score → helps you tailor your resume and track every application — all without touching a server or creating an account.
+
+| Job queue & explainable scores | Check a Job (paste) — scam signs & resume fit |
+|---|---|
+| ![FindJobs4me main window](docs/screenshots/main.png) | ![Check a Job modal](docs/screenshots/check-a-job.png) |
 
 ---
 
@@ -244,6 +249,7 @@ FindJobs4me/
 ├── main.py                    # Windows HiDPI launcher
 ├── config.toml                # All runtime settings
 ├── CONTRIBUTING.md            # Setup, code style, tests & PR guide
+├── docs/                      # GitHub Pages landing page + screenshots
 ├── requirements.txt
 ├── build_exe.ps1              # PyInstaller build script
 ├── HOW_TO_USE.html            # Non-technical user guide
