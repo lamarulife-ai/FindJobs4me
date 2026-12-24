@@ -243,6 +243,7 @@ Missing: Kubernetes, Terraform  ·  Matched: Python, FastAPI, PostgreSQL, Docker
 FindJobs4me/
 ├── main.py                    # Windows HiDPI launcher
 ├── config.toml                # All runtime settings
+├── CONTRIBUTING.md            # Setup, code style, tests & PR guide
 ├── requirements.txt
 ├── build_exe.ps1              # PyInstaller build script
 ├── HOW_TO_USE.html            # Non-technical user guide
@@ -318,6 +319,8 @@ Contributions are welcome! Here are the highest-impact areas:
 - **Tests for new adapters** — Use `httpx.MockTransport` pattern from existing tests
 
 ### How to Contribute
+
+New to the project? Read [`CONTRIBUTING.md`](CONTRIBUTING.md) for full setup, code style, testing, and pull request instructions.
 
 ```powershell
 # 1. Fork and clone
