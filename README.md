@@ -7,7 +7,7 @@
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue?logo=python)](https://www.python.org/)
 [![Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-blue?logo=windows)](https://www.microsoft.com/windows)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-35%20passing-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-38%20passing-brightgreen)](tests/)
 [![Portals](https://img.shields.io/badge/Job%20Sources-16%20portals-orange)](#5-job-sources--portals)
 
 </div>
@@ -74,6 +74,12 @@ FindJobs4me runs **entirely on your machine**. Upload your resume once → it au
 - Shows honest **Skill Gap Report** (what you have vs. what the JD wants)
 - **Before / After Diff** so you see exactly what changed
 - Exports clean **PDF** and **DOCX** files ready to submit
+
+### 🛡️ Check a Job (Paste Any Posting)
+- Paste any job post into **Check a Job (paste)** for an instant offline **scam warning-sign check** — no AI or internet needed
+- Flags requests for registration/security/training fees or deposits, free personal email addresses, WhatsApp/Telegram-only contact, OTP or bank/card details, "no interview / direct joining / guaranteed job" promises, and easy-money task offers
+- Understands negations, so "we never charge a registration fee" is not flagged
+- Shows **resume fit** (match score, skills you have, skills to check) when a resume or skills are loaded, with one-click hand-off to the grounded resume tailor
 
 ### 📁 Full Application Lifecycle Tracker
 - Stages: `queued` → `applied` → `interviewing` → `offer` → `rejected` → `withdrawn` → `skipped`
@@ -249,6 +255,7 @@ FindJobs4me/
 │   ├── scoring.py             # 4-pillar explainable scorer
 │   ├── regions.py             # 36 Indian states/UTs, city map, neighbor graph
 │   ├── relevance.py           # IT vs NON-IT classifier, relative-date parser
+│   ├── scam_check.py          # Offline rule-based fake-job warning signs
 │   ├── http_cache.py          # httpx connection pool + SQLite TTL cache + rate limiter
 │   ├── portals.py             # 16 PortalAdapter plugins + orchestrator + deduplication
 │   ├── resume_tailor.py       # Grounded tailor, gap report, diff, PDF/DOCX export
@@ -260,14 +267,16 @@ FindJobs4me/
 │       ├── sidebar.py         # Resume upload, filters, search controls
 │       ├── stage.py           # Job card grid, pagination, portal health bar
 │       ├── components.py      # JobCard, FullJDModal, TailorModal, PortalLinksModal
+│       ├── paste_job.py       # Check a Job modal: scam signs + resume fit
 │       └── theme.py           # Dark/Light WCAG AA+ colour tokens
 │
-└── tests/                     # 35 pytest tests (offline MockTransport)
+└── tests/                     # 38 pytest tests (offline MockTransport)
     ├── conftest.py
     ├── test_adapters_and_cache.py
     ├── test_ats_adapters.py
     ├── test_end_to_end.py
     ├── test_extraction_and_tailoring.py
+    ├── test_paste_job.py
     ├── test_scoring_and_properties.py
     └── test_tracker_and_ui.py
 ```
@@ -280,7 +289,7 @@ FindJobs4me/
 # Lint (zero external calls, offline)
 ruff check main.py job_pilot tests
 
-# Test suite — all 35 tests use MockTransport, no real HTTP calls
+# Test suite — all 38 tests run offline, no real HTTP calls
 pytest tests -v
 
 # Or quick pass/fail

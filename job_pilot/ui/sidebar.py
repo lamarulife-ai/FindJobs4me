@@ -6,6 +6,7 @@ import customtkinter as ctk
 
 from job_pilot.regions import ALL_STATES, HOME_STATE_EQUAL
 from job_pilot.ui import theme as T
+from job_pilot.ui.paste_job import PasteJobModal
 
 
 def _add_sidebar_field(parent, start_row: int, label: str, placeholder: str) -> ctk.CTkEntry:
@@ -158,6 +159,19 @@ def build_sidebar(app) -> None:
         command=app._on_load_sample_clicked,
     )
     app.sample_btn.pack(side="right")
+
+    ctk.CTkButton(
+        upload_card,
+        text="Check a Job (paste)",
+        height=30,
+        corner_radius=T.RADIUS_MD,
+        fg_color=T.BTN_SECONDARY_BG,
+        hover_color=T.BTN_SECONDARY_HOVER,
+        border_width=1,
+        border_color=T.BORDER_STRONG,
+        text_color=T.TEXT_PRIMARY,
+        command=lambda: PasteJobModal(app),
+    ).pack(fill="x", padx=14, pady=(0, 12))
 
     # --- Extracted Candidate Profile (Scrollable & Editable) ---
     prof_scroll = ctk.CTkScrollableFrame(
