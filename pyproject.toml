@@ -13,7 +13,7 @@ dependencies = [
     "cactus-needle==3.2.10",
     "customtkinter==6.0.0",
     "pydantic==2.13.5",
-    "httpx==0.28.1",
+    "httpx==0.29.0",
     "lxml==6.1.2",
     "RapidFuzz==3.14.7",
     "pymupdf==1.28.2",
