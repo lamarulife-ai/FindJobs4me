@@ -5,6 +5,7 @@ from __future__ import annotations
 import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlparse
 
 from job_pilot.models import CandidateProfile, JobOpportunity
 
@@ -14,6 +15,25 @@ class ApplicationLaunchResult:
     success: bool
     mode_used: str
     message: str
+
+
+def is_safe_web_url(url: str) -> bool:
+    """Only http/https URLs with a host may be opened from scraped job data."""
+    try:
+        parsed = urlparse((url or "").strip())
+    except ValueError:
+        return False
+    return parsed.scheme.lower() in ("http", "https") and bool(parsed.netloc)
+
+
+def safe_open_url(url: str) -> bool:
+    """Open a URL in the default browser only when it is a safe http(s) link."""
+    if not is_safe_web_url(url):
+        return False
+    try:
+        return bool(webbrowser.open(url.strip()))
+    except Exception:
+        return False
 
 
 def build_clipboard_apply_kit(profile: CandidateProfile, job: JobOpportunity) -> str:
@@ -49,10 +69,15 @@ class ApprovedApplicationExecutor:
     def open_portal(
         self, job: JobOpportunity, profile: CandidateProfile, copy_kit: bool = False
     ) -> ApplicationLaunchResult:
-        if not job.apply_url:
+        raw_url = (job.apply_url or "").strip()
+        if not raw_url:
             return ApplicationLaunchResult(False, "None", "This job has no application link.")
+        if not is_safe_web_url(raw_url):
+            return ApplicationLaunchResult(
+                False, "Blocked", "This job's application link is not a safe http(s) URL."
+            )
         copied = copy_text_to_clipboard(build_clipboard_apply_kit(profile, job)) if copy_kit else False
-        webbrowser.open(job.apply_url)
+        webbrowser.open(raw_url)
         resume_hint = ""
         if profile.resume_path and Path(profile.resume_path).exists():
             resume_hint = f" Resume: {profile.resume_path}"

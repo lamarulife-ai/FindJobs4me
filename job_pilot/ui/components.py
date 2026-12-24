@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import webbrowser
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Callable
 
 import customtkinter as ctk
 
+from job_pilot.applicator import safe_open_url
 from job_pilot.config import AppConfig
 from job_pilot.models import TRACKED_APPLICATION_STATUSES, CandidateProfile, JobOpportunity
 from job_pilot.regions import ALL_STATES, HOME_STATE_EQUAL
@@ -187,7 +187,7 @@ class JobCard(ctk.CTkFrame):
                     border_color=T.BORDER_DEFAULT,
                     text_color=T.BADGE_INFO_FG,
                     font=ctk.CTkFont(T.FONT_UI, 11),
-                    command=lambda u=src_url: webbrowser.open(u),
+                    command=lambda u=src_url: safe_open_url(u),
                 ).pack(side="left", padx=(0, 6))
             next_row += 1
 
@@ -549,7 +549,7 @@ class FullJDModal(ctk.CTkToplevel):
             border_color=T.BTN_SECONDARY_BORDER,
             text_color=T.TEXT_SECONDARY,
             font=ctk.CTkFont(T.FONT_UI, 12),
-            command=lambda: webbrowser.open(job.apply_url),
+            command=lambda: safe_open_url(job.apply_url),
         ).grid(row=0, column=0, sticky="w", padx=24, pady=14)
 
         right_btns = ctk.CTkFrame(footer, fg_color="transparent")
@@ -824,7 +824,7 @@ class PortalLinksModal(ctk.CTkToplevel):
                 border_color=T.BTN_SECONDARY_BORDER,
                 text_color=T.TEXT_PRIMARY,
                 font=ctk.CTkFont(T.FONT_UI, 13),
-                command=lambda u=url: webbrowser.open(u),
+                command=lambda u=url: safe_open_url(u),
             ).pack(fill="x", padx=8, pady=4)
 
 

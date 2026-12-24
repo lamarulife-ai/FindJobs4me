@@ -7,7 +7,7 @@
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue?logo=python)](https://www.python.org/)
 [![Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-blue?logo=windows)](https://www.microsoft.com/windows)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-38%20passing-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-64%20passing-brightgreen)](tests/)
 [![Portals](https://img.shields.io/badge/Job%20Sources-16%20portals-orange)](#5-job-sources--portals)
 
 </div>
@@ -30,7 +30,8 @@ FindJobs4me runs **entirely on your machine**. Upload your resume once → it au
 8. [Running Tests & Linting](#8-running-tests--linting)
 9. [Contributing](#9-contributing)
 10. [Roadmap](#10-roadmap)
-11. [License](#11-license)
+11. [Changelog](#11-changelog)
+12. [License](#12-license)
 
 ---
 
@@ -229,7 +230,7 @@ Missing: Kubernetes, Terraform  ·  Matched: Python, FastAPI, PostgreSQL, Docker
 
 **How it works:**
 
-1. **Role Fit** — `token_set_ratio` fuzzy match between your target role and job title, with a domain-mismatch penalty (a "Data Engineer" profile vs "Civil Engineer" job gets capped at 34% similarity even if both contain "Engineer")
+1. **Role Fit** — `token_set_ratio` fuzzy match between your target role and job title, with a domain-mismatch penalty (a "Data Engineer" profile vs "Civil Engineer" job gets capped at 34% similarity even if both contain "Engineer"; the cap is skipped when both the profile role and job title are software roles, so *Software Developer* → *Backend Developer* is not under-scored)
 2. **Skill Coverage** — JD is split into must-have (title/requirements) vs. nice-to-have (last 25% of headerless JDs, or explicit "Nice to have" sections). Must-haves score 2–3× higher than nice-to-haves. Missing must-haves apply a penalty.
 3. **Experience Fit** — parses `"5–8 years"` / `"minimum 3 years"` / `"fresher"` from JD text and compares against your resume years.
 4. **Region Proximity** — full score for home state, 73% for neighboring states, 12/15 for remote, 0 for foreign-only roles.
@@ -270,12 +271,14 @@ FindJobs4me/
 │       ├── paste_job.py       # Check a Job modal: scam signs + resume fit
 │       └── theme.py           # Dark/Light WCAG AA+ colour tokens
 │
-└── tests/                     # 38 pytest tests (offline MockTransport)
+└── tests/                     # 64 pytest tests (offline MockTransport)
     ├── conftest.py
     ├── test_adapters_and_cache.py
     ├── test_ats_adapters.py
+    ├── test_audit_fixes.py
     ├── test_end_to_end.py
     ├── test_extraction_and_tailoring.py
+    ├── test_patch_v1_safety.py
     ├── test_paste_job.py
     ├── test_scoring_and_properties.py
     └── test_tracker_and_ui.py
@@ -289,7 +292,7 @@ FindJobs4me/
 # Lint (zero external calls, offline)
 ruff check main.py job_pilot tests
 
-# Test suite — all 38 tests run offline, no real HTTP calls
+# Test suite — all 64 tests run offline, no real HTTP calls
 pytest tests -v
 
 # Or quick pass/fail
@@ -350,7 +353,27 @@ Please keep PRs focused — one adapter, one fix, or one improvement per PR. All
 
 ---
 
-## 11. License
+## 11. Changelog
+
+### December 2026 — Audit fixes & safety hardening
+
+A full code audit produced security, reliability and search-quality fixes across the app, covered by new offline regression tests in `tests/test_audit_fixes.py` and `tests/test_patch_v1_safety.py`:
+
+- **Application link safety** — `applicator.py` blocks non-`http(s)` apply links (`javascript:`, `file:`, etc.) before opening a portal; all UI launchers go through `safe_open_url`.
+- **Local data privacy** — `database.py` always closes SQLite connections; *Delete All My Data* vacuums the database and wipes the HTTP cache database; CSV exports escape spreadsheet formula prefixes (`=`, `+`, `-`, `@`).
+- **Queued-job cleanup** — removing non-India queued jobs deletes only `queued` rows by ID, so applied/tracked jobs are never lost.
+- **Config persistence** — `config.py` escapes TOML strings (quotes, backslashes, newlines) and falls back to defaults with a warning if `config.toml` is malformed.
+- **HTTP client** — cache connections close deterministically, throttling reserves its slot before sleeping, `Retry-After` is honoured (capped), and API keys are redacted from cache keys/traces.
+- **India scope & remote** — `regions.py` handles mixed locations, expanded IT-city corridors and foreign markers, and treats `Worldwide`/`APAC`/`IST` remote roles as eligible in India scope; search and UI filters use the same rule.
+- **Matching quality** — modern IT titles (`platform engineer`, `mlops`, `security engineer`, `playwright`, `kotlin`, …) are recognised; JD experience parsing accepts `yrs` and `experience: N years`; software-to-software role pairs (e.g. *Software Developer* → *Backend Developer*) skip the 34% cross-domain title cap; future-dated listings no longer pass "recent jobs" filters.
+- **Needle fallback hardening** — when `libneedle.dll` is unavailable the app falls back cleanly, records the import error, keeps trace writes thread-safe, and the heuristic parser ignores headings/action verbs when guessing name and role.
+- **Resume parsing & tailoring** — tighter phone/portfolio regexes (email domains are no longer mistaken for portfolio links), `.doc` rejected with a clear message, chunking splits on word boundaries, seniority is not duplicated in generated headlines/summaries, bullet scoring is word-boundary aware, and PDF export transliterates unsupported glyphs.
+- **Portal adapters** — fixed payload/field handling for SmartRecruiters, Ashby, Workable, Remote OK, We Work Remotely, Himalayas, Adzuna, Jooble, LinkedIn and Internshala; ATS keyword filtering uses normalised role tokens; city aliases (`Bangalore`/`Bengaluru`) deduplicate correctly; UI/UX search terms match both spellings.
+- **Scam check** — negations are scoped to the same sentence/clause so an unrelated "do not" no longer hides a later fee warning, with clearer "warning signs, not a verdict" wording.
+
+---
+
+## 12. License
 
 MIT License — see [LICENSE](LICENSE). Free to use, modify, and distribute, including commercially, with attribution.
 

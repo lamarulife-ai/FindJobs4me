@@ -23,7 +23,12 @@ _IT_TITLE_TERMS = [
     r"\berp\b", r"servicenow", r"power ?bi", r"tableau", r"blockchain", r"embedded", r"firmware", r"tech(nical)? lead",
     r"solutions? architect", r"software architect", r"information technology", r"computer", r"\bqa\b",
     r"quality assurance", r"software test", r"automation test", r"manual test", r"test engineer", r"\btester\b",
-    r"developer", r"web ", r"\bapi\b", r"microservices", r"\bit\b",
+    r"developer", r"\bapi\b", r"microservices", r"\bit\b",
+    r"test automation", r"platform engineer", r"mlops", r"analytics engineer", r"security engineer",
+    r"release engineer", r"bi developer", r"bi analyst", r"playwright", r"selenium", r"appium",
+    r"kotlin", r"swift", r"\bruby\b", r"\brust\b", r"\bscala\b", r"kubernetes", r"terraform",
+    r"next\.js", r"api testing",
+    r"\bweb(?:site)? (?:develop\w*|design\w*|engineer\w*|architect\w*|programm\w*|technolog\w*|applicat\w*|analyst|consultant)\b",
 ]
 _NON_IT_TITLE_TERMS = [
     r"civil", r"mechanical", r"electrical", r"structural", r"construction", r"site engineer", r"site supervisor",
@@ -112,4 +117,9 @@ def is_within_days(published_at: str, max_days: int | None, today: date | None =
         posted = datetime.strptime(published_at[:10], "%Y-%m-%d").date()
     except ValueError:
         return True
-    return (today or date.today()) - posted <= timedelta(days=max_days)
+    age = (today or date.today()) - posted
+    # Future-dated listings are not "recent" jobs. Treat them as out of range
+    # instead of allowing negative ages to pass every date filter.
+    if age < timedelta(0):
+        return False
+    return age <= timedelta(days=max_days)

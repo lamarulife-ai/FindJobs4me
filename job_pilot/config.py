@@ -2,12 +2,26 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def _toml_str(value: str) -> str:
+    """Return a TOML basic string with backslashes, quotes and control characters escaped."""
+    escaped = (
+        str(value)
+        .replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t")
+    )
+    return f'"{escaped}"'
 
 
 @dataclass
@@ -144,7 +158,10 @@ def load_config(path: Path | None = None) -> AppConfig:
 
     try:
         raw = tomllib.loads(cfg_path.read_text(encoding="utf-8"))
-    except Exception:
+    except Exception as exc:
+        logging.getLogger(__name__).warning(
+            "Could not parse config file %s; using defaults (%s)", cfg_path, exc
+        )
         return cfg
 
     general = raw.get("general") or {}
@@ -198,17 +215,14 @@ def save_config(cfg: AppConfig, path: Path | None = None) -> Path:
     """Persist AppConfig to TOML using clean deterministic formatting."""
     cfg_path = path or default_config_path()
     cfg_path.parent.mkdir(parents=True, exist_ok=True)
-    safe_state = cfg.home_state.replace('"', '\\"')
 
     def _list(items: list[str]) -> str:
-        return ", ".join(f'"{b}"' for b in items)
+        return ", ".join(_toml_str(b) for b in items)
 
-    ashby = _list(cfg.ashby_companies)
-    workable = _list(cfg.workable_companies)
     content = (
         "[general]\n"
-        f'home_state = "{safe_state}"\n'
-        f'theme = "{cfg.theme}"\n'
+        f"home_state = {_toml_str(cfg.home_state)}\n"
+        f"theme = {_toml_str(cfg.theme)}\n"
         f"page_size = {cfg.page_size}\n"
         f"followup_default_days = {cfg.followup_default_days}\n"
         f"copy_apply_kit = {'true' if cfg.copy_apply_kit else 'false'}\n\n"
@@ -230,12 +244,12 @@ def save_config(cfg: AppConfig, path: Path | None = None) -> Path:
         "[portals]\n"
         f"greenhouse_boards = [{_list(cfg.greenhouse_boards)}]\n"
         f"lever_companies = [{_list(cfg.lever_companies)}]\n"
-        f"ashby_companies = [{ashby}]\n"
-        f"workable_companies = [{workable}]\n"
+        f"ashby_companies = [{_list(cfg.ashby_companies)}]\n"
+        f"workable_companies = [{_list(cfg.workable_companies)}]\n"
         f"smartrecruiters_companies = [{_list(cfg.smartrecruiters_companies)}]\n"
-        f'adzuna_app_id = "{cfg.adzuna_app_id}"\n'
-        f'adzuna_app_key = "{cfg.adzuna_app_key}"\n'
-        f'jooble_api_key = "{cfg.jooble_api_key}"\n'
+        f"adzuna_app_id = {_toml_str(cfg.adzuna_app_id)}\n"
+        f"adzuna_app_key = {_toml_str(cfg.adzuna_app_key)}\n"
+        f"jooble_api_key = {_toml_str(cfg.jooble_api_key)}\n"
     )
     cfg_path.write_text(content, encoding="utf-8")
     return cfg_path

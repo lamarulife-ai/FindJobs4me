@@ -13,13 +13,13 @@ STATE_CITIES: dict[str, list[str]] = {
     "Chhattisgarh": ["raipur", "bhilai", "bilaspur, chhattisgarh", "durg", "korba", "raigarh", "naya raipur"],
     "Goa": ["panaji", "margao", "vasco da gama", "mapusa", "ponda"],
     "Gujarat": ["ahmedabad", "surat", "vadodara", "rajkot", "gandhinagar", "bhavnagar", "jamnagar", "anand", "gift city", "morbi", "vapi"],
-    "Haryana": ["gurugram", "gurgaon", "faridabad", "panipat", "ambala", "karnal", "hisar", "rohtak", "sonipat", "manesar", "panchkula"],
+    "Haryana": ["gurugram", "gurgaon", "faridabad", "panipat", "ambala", "karnal", "hisar", "rohtak", "sonipat", "manesar", "panchkula", "dlf cyber city"],
     "Himachal Pradesh": ["shimla", "dharamshala", "solan", "mandi", "baddi", "kullu", "manali"],
     "Jharkhand": ["ranchi", "jamshedpur", "dhanbad", "bokaro", "deoghar", "hazaribagh", "giridih", "ramgarh", "dumka", "chaibasa", "medininagar"],
-    "Karnataka": ["bengaluru", "bangalore", "mysuru", "mysore", "mangaluru", "mangalore", "hubballi", "hubli", "belagavi", "belgaum", "dharwad", "davangere", "kalaburagi", "whitefield", "electronic city"],
+    "Karnataka": ["bengaluru", "bangalore", "mysuru", "mysore", "mangaluru", "mangalore", "hubballi", "hubli", "belagavi", "belgaum", "dharwad", "davangere", "kalaburagi", "whitefield", "electronic city", "koramangala", "indiranagar", "marathahalli", "hsr layout"],
     "Kerala": ["kochi", "cochin", "thiruvananthapuram", "trivandrum", "kozhikode", "calicut", "thrissur", "kollam", "kannur", "ernakulam", "technopark", "infopark"],
     "Madhya Pradesh": ["indore", "bhopal", "jabalpur", "gwalior", "ujjain", "sagar", "rewa", "satna", "ratlam"],
-    "Maharashtra": ["mumbai", "pune", "navi mumbai", "thane", "nagpur", "nashik", "aurangabad, maharashtra", "chhatrapati sambhajinagar", "kolhapur", "solapur", "pimpri", "chinchwad", "hinjewadi", "amravati"],
+    "Maharashtra": ["mumbai", "pune", "navi mumbai", "thane", "nagpur", "nashik", "aurangabad, maharashtra", "chhatrapati sambhajinagar", "kolhapur", "solapur", "pimpri", "chinchwad", "hinjewadi", "amravati", "magarpatta", "kharadi", "baner", "powai", "bkc", "airoli"],
     "Manipur": ["imphal", "churachandpur", "thoubal"],
     "Meghalaya": ["shillong", "tura", "jowai"],
     "Mizoram": ["aizawl", "lunglei"],
@@ -28,10 +28,10 @@ STATE_CITIES: dict[str, list[str]] = {
     "Punjab": ["ludhiana", "amritsar", "jalandhar", "patiala", "mohali", "bathinda", "pathankot", "sas nagar"],
     "Rajasthan": ["jaipur", "jodhpur", "udaipur", "kota", "ajmer", "bikaner", "alwar", "bhiwadi", "sikar"],
     "Sikkim": ["gangtok", "namchi", "gyalshing"],
-    "Tamil Nadu": ["chennai", "coimbatore", "madurai", "tiruchirappalli", "trichy", "salem", "tirunelveli", "erode", "vellore", "hosur", "tiruppur", "thanjavur", "sriperumbudur"],
-    "Telangana": ["hyderabad", "secunderabad", "warangal", "nizamabad", "karimnagar", "khammam", "hitech city", "gachibowli"],
+    "Tamil Nadu": ["chennai", "coimbatore", "madurai", "tiruchirappalli", "trichy", "salem", "tirunelveli", "erode", "vellore", "hosur", "tiruppur", "thanjavur", "sriperumbudur", "omr", "siruseri", "guindy"],
+    "Telangana": ["hyderabad", "secunderabad", "warangal", "nizamabad", "karimnagar", "khammam", "hitech city", "gachibowli", "madhapur", "kondapur"],
     "Tripura": ["agartala", "udaipur, tripura", "dharmanagar"],
-    "Uttar Pradesh": ["lucknow", "noida", "greater noida", "kanpur", "varanasi", "banaras", "prayagraj", "allahabad", "gorakhpur", "ghaziabad", "agra", "meerut", "bareilly", "aligarh", "moradabad", "jhansi", "ayodhya", "mathura", "saharanpur", "kakori"],
+    "Uttar Pradesh": ["lucknow", "noida", "greater noida", "kanpur", "varanasi", "banaras", "prayagraj", "allahabad", "gorakhpur", "ghaziabad", "agra", "meerut", "bareilly", "aligarh", "moradabad", "jhansi", "ayodhya", "mathura", "saharanpur", "kakori", "sector 62"],
     "Uttarakhand": ["dehradun", "haridwar", "roorkee", "haldwani", "rudrapur", "rishikesh", "uttaranchal"],
     "West Bengal": ["kolkata", "calcutta", "howrah", "siliguri", "durgapur", "asansol", "kharagpur", "haldia", "kalyani", "salt lake", "new town", "bardhaman", "malda", "rajarhat"],
     "Andaman and Nicobar Islands": ["port blair", "andaman", "nicobar"],
@@ -113,7 +113,13 @@ _FOREIGN = (
     "united states", "usa", "u.s.", "germany", "united kingdom", "london", "canada",
     "australia", "brazil", "latam", "europe", "singapore", "dubai", "uae", "philippines",
     "pakistan", "scotland", "new york", ", ny", ", tx", ", ca", "france", "japan", "netherlands",
+    "salt lake city", "berlin", "munich", "amsterdam", "dublin", "ireland", "toronto",
+    "vancouver", "sydney", "san francisco", "seattle", "boston", "chicago", "austin",
+    "zurich", "madrid", "barcelona", "tokyo",
 )
+
+_US_STATE_SUFFIX_RX = re.compile(r",\s*(?:ut|wa|ma|il|co)\b")
+_GLOBAL_REMOTE_RX = re.compile(r"\b(?:worldwide|anywhere|apac|asia|global|international)\b|\bist\b", re.I)
 
 _ALL_INDIA_HINTS = ("india", "pan india", "pan-india", "anywhere in india", "all india")
 
@@ -122,18 +128,23 @@ def _has(word: str, text: str) -> bool:
     return re.search(r"(?<![a-z])" + re.escape(word) + r"(?![a-z])", text) is not None
 
 
-def classify_indian_region(location_text: str) -> str | None:
-    """Return the Indian state / UT of a location string, 'Other India', or None if not India."""
-    if not location_text:
-        return None
+def _foreign_hit(lower: str) -> bool:
+    for f in _FOREIGN:
+        token = f.strip(", ")
+        if f.isalpha():
+            if _has(token, lower):
+                return True
+        elif f in lower:
+            return True
+    return bool(_US_STATE_SUFFIX_RX.search(lower))
+
+
+def _classify_single_location(location_text: str) -> str | None:
     lower = location_text.lower().strip()
-
-    # 0) Reject explicitly foreign locations unless 'india' is also explicitly named
-    has_india_hint = any(_has(h, lower) for h in _ALL_INDIA_HINTS)
-    if not has_india_hint and any(_has(f.strip(", "), lower) if f.isalpha() else (f in lower) for f in _FOREIGN):
+    if not lower:
         return None
 
-    # 1) explicit state names / aliases (most reliable)
+    # 1) Explicit Indian state names / aliases (most reliable)
     for state in STATE_CITIES:
         if _has(state.lower(), lower):
             return state
@@ -141,17 +152,57 @@ def classify_indian_region(location_text: str) -> str | None:
             if _has(alias, lower):
                 return state
 
-    # 2) known cities
+    has_india_hint = any(_has(h, lower) for h in _ALL_INDIA_HINTS)
+
+    # 2) Reject explicitly foreign locations unless 'india' is also explicitly named
+    if not has_india_hint and _foreign_hit(lower):
+        return None
+
+    # 3) Known cities, IT corridors and neighborhoods
     for state, cities in STATE_CITIES.items():
         for city in cities:
             if _has(city, lower):
                 return state
 
-    # 3) just 'India' (e.g. remote India)
+    # 4) Just 'India' (e.g. remote India)
     if has_india_hint:
         return "Other India"
 
     return None
+
+
+def classify_indian_region(location_text: str) -> str | None:
+    """Return the Indian state / UT of a location string, 'Other India', or None if not India."""
+    if not location_text:
+        return None
+    text = str(location_text).strip()
+    if not text:
+        return None
+    # Mixed multi-location strings like "New York, NY / Bengaluru" -> evaluate each part
+    if re.search(r"[/|;]", text):
+        parts = [p.strip() for p in re.split(r"[/|;]", text) if p.strip()]
+        results = [_classify_single_location(part) for part in parts]
+        for region in results:
+            if region not in (None, "Other India"):
+                return region
+        if "Other India" in results:
+            return "Other India"
+        return None
+    return _classify_single_location(text)
+
+
+def is_global_remote_location(location_text: str) -> bool:
+    """True for India-eligible global remote locations (Worldwide, Anywhere, APAC, Asia, IST)."""
+    return bool(_GLOBAL_REMOTE_RX.search(location_text or ""))
+
+
+def matches_india_scope_or_global_remote(location_text: str, work_mode: str, region_scope: str) -> bool:
+    """India-scope match that also keeps India-eligible global remote roles (Worldwide/Anywhere/APAC/IST)."""
+    if matches_region_scope(location_text, region_scope):
+        return True
+    if "remote" not in f"{work_mode or ''} {location_text or ''}".lower():
+        return False
+    return is_global_remote_location(location_text)
 
 
 def matches_region_scope(location_text: str, region_scope: str) -> bool:

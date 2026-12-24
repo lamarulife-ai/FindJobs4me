@@ -25,10 +25,12 @@ _SECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 _EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
-_PHONE_RE = re.compile(r"(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3,4}\)?[\s.-]?)?\d{3,4}[\s.-]?\d{4}")
+_PHONE_RE = re.compile(
+    r"(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3,4}\)?[\s.-]?)?(?:\d{5}[\s.-]\d{5}|\d{10}|\d{3,4}[\s.-]?\d{4})"
+)
 _LINKEDIN_RE = re.compile(r"(?:https?://)?(?:www\.)?linkedin\.com/in/[A-Za-z0-9_-]+/?", re.I)
 _PORTFOLIO_RE = re.compile(
-    r"(?:https?://)?(?:www\.)?(?:github\.com/[A-Za-z0-9_.-]+|gitlab\.com/[A-Za-z0-9_.-]+|[A-Za-z0-9-]+\.(?:dev|io|me|tech|app)(?:/[^\s)]*)?)",
+    r"(?<![A-Za-z0-9_@.-])(?:https?://)?(?:www\.)?(?:github\.com/[A-Za-z0-9_.-]+|gitlab\.com/[A-Za-z0-9_.-]+|[A-Za-z0-9-]+\.(?:dev|io|me|tech|app)(?:/[^\s)]*)?)",
     re.I,
 )
 
@@ -44,8 +46,12 @@ def extract_resume_text(file_path: str | Path) -> str:
 
     if suffix == ".pdf":
         raw_text = _read_pdf(path)
-    elif suffix in (".docx", ".doc"):
+    elif suffix == ".docx":
         raw_text = _read_docx(path)
+    elif suffix == ".doc":
+        raise ValueError(
+            "Legacy .doc files aren't supported. Please re-save the resume as .docx or PDF and upload again."
+        )
     elif suffix in (".txt", ".md", ".rtf"):
         raw_text = path.read_text(encoding="utf-8", errors="replace")
     else:
@@ -196,7 +202,13 @@ def chunk_resume_for_needle2(
                     buffer = ""
                 step = max(120, max_chars - overlap)
                 for start in range(0, len(ln), step):
-                    slice_text = ln[start : start + max_chars].strip()
+                    end = start + max_chars
+                    slice_text = ln[start:end].strip()
+                    if end < len(ln) and slice_text:
+                        # Avoid ending a chunk mid-word: back up to the last whitespace boundary
+                        trimmed = slice_text.rsplit(" ", 1)[0].rstrip()
+                        if len(trimmed) >= 40:
+                            slice_text = trimmed
                     if slice_text:
                         chunks.append(ResumeChunk(index=chunk_idx, section=sec_name, text=slice_text))
                         chunk_idx += 1

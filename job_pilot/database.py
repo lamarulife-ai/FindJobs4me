@@ -7,6 +7,8 @@ import hashlib
 import json
 import sqlite3
 import threading
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -38,8 +40,18 @@ class JobPilotDatabase:
         conn.row_factory = sqlite3.Row
         return conn
 
+    @contextmanager
+    def _connection(self) -> Iterator[sqlite3.Connection]:
+        """Commit/rollback the transaction and always close the handle (avoids Windows file locks)."""
+        conn = self._connect()
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
     def _init_schema(self) -> None:
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS candidate_profile (
@@ -104,7 +116,7 @@ class JobPilotDatabase:
     def save_profile(self, profile: CandidateProfile) -> None:
         now = datetime.now().isoformat(timespec="seconds")
         payload = json.dumps(profile.to_dict(), ensure_ascii=False)
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             conn.execute(
                 """
                 INSERT INTO candidate_profile (id, payload_json, updated_at)
@@ -117,7 +129,7 @@ class JobPilotDatabase:
             )
 
     def load_profile(self) -> CandidateProfile | None:
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             row = conn.execute("SELECT payload_json FROM candidate_profile WHERE id = 1").fetchone()
             if not row:
                 return None
@@ -125,7 +137,7 @@ class JobPilotDatabase:
 
     def mark_existing_jobs_seen(self) -> None:
         """Mark previously stored jobs as seen before a new search run so truly new listings carry the NEW badge."""
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             conn.execute("UPDATE jobs SET is_new = 0 WHERE is_new = 1")
 
     def upsert_jobs(self, jobs: list[JobOpportunity]) -> tuple[int, int]:
@@ -133,7 +145,7 @@ class JobPilotDatabase:
         inserted = 0
         updated = 0
         now = datetime.now().isoformat(timespec="seconds")
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             for job in jobs:
                 existing = conn.execute(
                     """
@@ -247,7 +259,7 @@ class JobPilotDatabase:
         if follow_up_date is None and status == "applied" and auto_followup_days > 0:
             follow_up_date = (date.today() + timedelta(days=auto_followup_days)).isoformat()
         fu = follow_up_date or ""
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             conn.execute(
                 """
                 UPDATE jobs
@@ -265,7 +277,7 @@ class JobPilotDatabase:
     def link_tailored_resume(self, job_id: str, resume_path: str | Path) -> None:
         """Associate an exported tailored PDF/DOCX file path with its job record."""
         now = datetime.now().isoformat(timespec="seconds")
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             conn.execute(
                 "UPDATE jobs SET tailored_resume_path = ?, updated_at = ? WHERE job_id = ?",
                 (str(Path(resume_path)), now, job_id),
@@ -273,11 +285,22 @@ class JobPilotDatabase:
 
     def clear_queued_jobs(self) -> None:
         """Remove unactioned queued jobs while keeping tracked & skipped history."""
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             conn.execute("DELETE FROM jobs WHERE status = 'queued'")
 
+    def delete_queued_jobs_by_ids(self, job_ids: list[str]) -> int:
+        """Delete specific queued jobs by id without touching tracked history."""
+        if not job_ids:
+            return 0
+        with self._lock, self._connection() as conn:
+            cur = conn.executemany(
+                "DELETE FROM jobs WHERE job_id = ? AND status = 'queued'",
+                [(jid,) for jid in job_ids],
+            )
+            return int(cur.rowcount or 0)
+
     def list_jobs(self, status_filter: str | None = None) -> list[JobOpportunity]:
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             if status_filter == "tracked":
                 placeholders = ",".join("?" for _ in TRACKED_APPLICATION_STATUSES)
                 rows = conn.execute(
@@ -298,7 +321,7 @@ class JobPilotDatabase:
     def get_due_followups(self, today: date | None = None) -> list[JobOpportunity]:
         """Return active applications whose follow_up_date is today or overdue."""
         cutoff = (today or date.today()).isoformat()
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             rows = conn.execute(
                 """
                 SELECT * FROM jobs
@@ -315,7 +338,7 @@ class JobPilotDatabase:
         """Derive preferred vs avoided skill sets from prior applied/interviewing/offer vs skipped history."""
         applied_skills: set[str] = set()
         skipped_skills: set[str] = set()
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             pos_rows = conn.execute(
                 "SELECT matched_skills_json FROM jobs WHERE status IN ('applied', 'interviewing', 'offer')"
             ).fetchall()
@@ -343,7 +366,7 @@ class JobPilotDatabase:
             "tracked": 0,
             "total": 0,
         }
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             rows = conn.execute("SELECT status, COUNT(*) AS cnt FROM jobs GROUP BY status").fetchall()
             for r in rows:
                 st = str(r["status"])
@@ -374,7 +397,7 @@ class JobPilotDatabase:
             job_type=job_type,
             created_at=now,
         )
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             conn.execute(
                 """
                 INSERT INTO saved_searches (search_id, name, role_query, region_scope, posted_filter, job_type, created_at)
@@ -391,7 +414,7 @@ class JobPilotDatabase:
         return saved
 
     def list_saved_searches(self) -> list[SavedSearch]:
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             rows = conn.execute("SELECT * FROM saved_searches ORDER BY created_at DESC").fetchall()
             return [
                 SavedSearch(
@@ -407,8 +430,15 @@ class JobPilotDatabase:
             ]
 
     def delete_saved_search(self, search_id: str) -> None:
-        with self._lock, self._connect() as conn:
+        with self._lock, self._connection() as conn:
             conn.execute("DELETE FROM saved_searches WHERE search_id = ?", (search_id,))
+
+    @staticmethod
+    def _csv_safe(value: object) -> object:
+        """Neutralize spreadsheet formula injection in exported text cells."""
+        if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+            return "'" + value
+        return value
 
     # ------------------------------------------------------------------ Export & Privacy Wipe
     def export_history_csv(self, target_path: Path) -> int:
@@ -440,20 +470,23 @@ class JobPilotDatabase:
             for j in jobs:
                 writer.writerow(
                     [
-                        j.status.upper(),
-                        j.match_score,
-                        j.category,
-                        j.title,
-                        j.company,
-                        j.work_mode,
-                        j.location,
-                        j.source,
-                        j.salary,
-                        j.applied_at,
-                        j.follow_up_date,
-                        j.tailored_resume_path,
-                        j.apply_url,
-                        j.notes,
+                        self._csv_safe(v)
+                        for v in (
+                            j.status.upper(),
+                            j.match_score,
+                            j.category,
+                            j.title,
+                            j.company,
+                            j.work_mode,
+                            j.location,
+                            j.source,
+                            j.salary,
+                            j.applied_at,
+                            j.follow_up_date,
+                            j.tailored_resume_path,
+                            j.apply_url,
+                            j.notes,
+                        )
                     ]
                 )
         return len(jobs)
@@ -465,10 +498,15 @@ class JobPilotDatabase:
     ) -> dict[str, int]:
         """Privacy action: wipe profile, jobs, saved searches, HTTP cache, and generated tailored resumes."""
         removed_files = 0
-        with self._lock, self._connect() as conn:
-            conn.execute("DELETE FROM candidate_profile")
-            conn.execute("DELETE FROM jobs")
-            conn.execute("DELETE FROM saved_searches")
+        with self._lock:
+            with self._connection() as conn:
+                conn.execute("DELETE FROM candidate_profile")
+                conn.execute("DELETE FROM jobs")
+                conn.execute("DELETE FROM saved_searches")
+            # VACUUM must run outside a transaction and rewrites free pages so wiped
+            # resume/job text does not linger in the database file.
+            with closing(self._connect()) as conn:
+                conn.execute("VACUUM")
 
         if tailored_dir and tailored_dir.exists():
             for fp in tailored_dir.iterdir():
@@ -481,10 +519,10 @@ class JobPilotDatabase:
 
         if cache_db_path and cache_db_path.exists():
             try:
-                conn = sqlite3.connect(str(cache_db_path))
-                conn.execute("DELETE FROM http_cache")
-                conn.commit()
-                conn.close()
+                with closing(sqlite3.connect(str(cache_db_path))) as conn:
+                    with conn:
+                        conn.execute("DELETE FROM http_cache")
+                    conn.execute("VACUUM")
             except Exception:
                 pass
 

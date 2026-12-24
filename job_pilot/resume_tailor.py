@@ -38,6 +38,23 @@ def _safe_filename(text: str) -> str:
     return cleaned[:42] or "Role"
 
 
+_PDF_TRANSLITERATIONS = {
+    "₹": "INR ", "→": "->", "←": "<-", "↔": "<->", "✓": "[x]", "✔": "[x]",
+    "✗": "[ ]", "✘": "[ ]", "★": "*", "☆": "*", "≥": ">=", "≤": "<=",
+    "≠": "!=", "×": "x", "−": "-", "–": "-", "—": "-", "‘": "'", "’": "'",
+    "“": '"', "”": '"', "…": "...", "•": "-", "\u00a0": " ", "\u200b": "",
+    "ﬁ": "fi", "ﬂ": "fl", "‑": "-",
+}
+
+
+def _pdf_safe(text: str) -> str:
+    """Map glyphs Helvetica/WinAnsi cannot render to safe ASCII equivalents."""
+    out = str(text or "")
+    for bad, good in _PDF_TRANSLITERATIONS.items():
+        out = out.replace(bad, good)
+    return out.encode("cp1252", errors="replace").decode("cp1252")
+
+
 class ResumeTailorService:
     """Re-orders candidate skills & experience bullets to match a target JD while strictly forbidding invented skills."""
 
@@ -177,10 +194,22 @@ class ResumeTailorService:
             grounded_skills = normalize_skill_list(profile.skills)[:18]
 
         top_skills = ", ".join(grounded_skills[:4]) or (profile.primary_role or "Software Development")
-        headline = f"{profile.primary_role or job.title} | {top_skills}"
+        role = (profile.primary_role or job.title).strip()
+        headline = f"{role} | {top_skills}"
         exp_str = f"{profile.years_experience}+ years of experience" if profile.years_experience else "hands-on experience"
+        seniority = (profile.seniority or "").strip()
+        role_lower = role.lower()
+        starts_with_seniority = role_lower.startswith(
+            ("senior ", "sr ", "sr. ", "junior ", "jr ", "jr. ", "lead ", "principal ", "staff ", "associate ")
+        )
+        if seniority and not starts_with_seniority and not role_lower.startswith(seniority.lower()):
+            summary_role = f"{seniority} {role}"
+        elif starts_with_seniority or (seniority and role_lower.startswith(seniority.lower())):
+            summary_role = role
+        else:
+            summary_role = f"Experienced {role}"
         summary = (
-            f"{profile.seniority or 'Experienced'} {profile.primary_role or job.title} with {exp_str} "
+            f"{summary_role} with {exp_str} "
             f"working with {top_skills}. "
             f"Focused on delivering impact for {job.title} at {job.company} ({job.location})."
         )
@@ -224,7 +253,11 @@ class ResumeTailorService:
 
         def _bullet_score(txt: str) -> int:
             low = txt.lower()
-            return sum(3 for k in kw_set if k in low) + min(5, len(set(re.findall(r"[a-z0-9+#.]{3,}", low)) & jd_words))
+            kw_hits = sum(
+                3 for k in kw_set
+                if k and re.search(r"(?<![a-z0-9+#])" + re.escape(k) + r"(?![a-z0-9+#])", low)
+            )
+            return kw_hits + min(5, len(set(re.findall(r"[a-z0-9+#.]{3,}", low)) & jd_words))
 
         section_lines: list[str] = []
         bullet_buf: list[str] = []
@@ -238,15 +271,20 @@ class ResumeTailorService:
 
         for ln in lines:
             upper = ln.upper().strip(" :-•|#*")
-            if any(
-                upper.startswith(h)
-                for h in ("WORK EXPERIENCE", "EXPERIENCE", "EMPLOYMENT", "PROJECTS", "KEY PROJECTS", "CERTIFICATIONS")
+            is_bullet = ln.startswith(("-", "•", "*"))
+            if (
+                not is_bullet
+                and len(ln) <= 45
+                and any(
+                    upper.startswith(h)
+                    for h in ("WORK EXPERIENCE", "EXPERIENCE", "EMPLOYMENT", "PROJECTS", "KEY PROJECTS", "CERTIFICATIONS")
+                )
             ):
                 flush_bullets()
                 in_body = True
                 section_lines.append(f"[{upper}]")
                 continue
-            if upper.startswith(("EDUCATION", "ACADEMIC")):
+            if not is_bullet and len(ln) <= 45 and upper.startswith(("EDUCATION", "ACADEMIC")):
                 flush_bullets()
                 in_body = False
                 continue
@@ -286,6 +324,7 @@ class ResumeTailorService:
 
         def draw_wrapped(text: str, font: str = "Helvetica", size: int = 10, gap: int = 14) -> None:
             nonlocal y
+            text = _pdf_safe(text)
             c.setFont(font, size)
             words = text.split()
             line_buf = ""

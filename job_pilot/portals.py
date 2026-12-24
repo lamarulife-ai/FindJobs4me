@@ -8,6 +8,7 @@ import re
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from html import unescape as html_unescape
 from typing import Callable
 from urllib.parse import quote_plus
@@ -24,7 +25,7 @@ from job_pilot.regions import (
     SCOPE_ALL,
     classify_indian_region,
     linkedin_locations_for_scope,
-    matches_region_scope,
+    matches_india_scope_or_global_remote,
     search_cities_for_scope,
 )
 from job_pilot.relevance import is_within_days, parse_relative_date
@@ -38,6 +39,72 @@ _SENIORITY_NOISE = frozenset({
     "senior", "junior", "lead", "principal", "staff", "associate",
     "sr", "jr", "head", "chief",
 })
+
+_GENERIC_KEYWORD_TOKENS = frozenset({
+    "developer", "engineer", "engineering", "software", "manager", "analyst",
+    "intern", "internship", "specialist", "consultant", "executive", "officer",
+    "fresher", "trainee", "remote", "jobs", "job",
+})
+
+
+def _keyword_tokens(queries: list[str]) -> set[str]:
+    """Meaningful lowercase keyword tokens from role queries (drops seniority + generic titles)."""
+    tokens: set[str] = set()
+    fallback: set[str] = set()
+    for q in queries[:6]:
+        for raw in re.split(r"[^a-z0-9+#.]+", (q or "").lower()):
+            tok = raw.strip(".")
+            if len(tok) <= 2 or tok.isdigit():
+                continue
+            if not re.fullmatch(r"[a-z][a-z0-9+#.]*", tok):
+                continue
+            if tok in _SENIORITY_NOISE:
+                continue
+            fallback.add(tok)
+            if tok not in _GENERIC_KEYWORD_TOKENS:
+                tokens.add(tok)
+    if not tokens:
+        return fallback
+    return tokens
+
+
+def _matches_any_keyword(text: str, keywords: set[str]) -> bool:
+    if not keywords:
+        return True
+    low = (text or "").lower()
+    return any(
+        re.search(r"(?<![a-z0-9+#])" + re.escape(kw) + r"(?![a-z0-9+#])", low)
+        for kw in keywords
+    )
+
+
+def _rss_date_to_iso(value: str) -> str:
+    """Convert RFC-2822 RSS pubDate (or ISO date) into YYYY-MM-DD."""
+    raw = (value or "").strip()
+    if not raw:
+        return ""
+    try:
+        return parsedate_to_datetime(raw).strftime("%Y-%m-%d")
+    except Exception:
+        pass
+    m = re.search(r"(\d{4}-\d{2}-\d{2})", raw)
+    return m.group(1) if m else ""
+
+
+def _safe_int(value: object) -> int | None:
+    try:
+        if value is None or value == "":
+            return None
+        return int(float(str(value).replace(",", "")))
+    except (TypeError, ValueError):
+        return None
+
+
+_COUNTRY_NAMES = {
+    "in": "India", "ind": "India", "us": "United States", "usa": "United States",
+    "gb": "United Kingdom", "uk": "United Kingdom", "ca": "Canada", "au": "Australia",
+    "de": "Germany", "sg": "Singapore", "ae": "United Arab Emirates",
+}
 
 
 def _best_api_tag(query: str) -> str:
@@ -137,6 +204,16 @@ _CORP_SUFFIX_RX = re.compile(
 )
 
 
+_CITY_ALIASES = {
+    "bangalore": "bengaluru", "bombay": "mumbai", "gurgaon": "gurugram",
+    "calcutta": "kolkata", "madras": "chennai", "trivandrum": "thiruvananthapuram",
+    "cochin": "kochi", "vizag": "visakhapatnam", "mysore": "mysuru",
+    "mangalore": "mangaluru", "hubli": "hubballi", "belgaum": "belagavi",
+    "baroda": "vadodara", "poona": "pune", "allahabad": "prayagraj",
+    "banaras": "varanasi", "pondicherry": "puducherry",
+}
+
+
 def canonical_dedup_key(job: JobOpportunity) -> str:
     """Normalized hash key of (company + title + primary city) for cross-portal deduplication."""
     comp = _CORP_SUFFIX_RX.sub("", (job.company or "").lower())
@@ -144,6 +221,7 @@ def canonical_dedup_key(job: JobOpportunity) -> str:
     title = re.sub(r"[^a-z0-9]+", " ", (job.title or "").lower()).strip()
     city = (job.location or "").split(",")[0].lower()
     city = re.sub(r"[^a-z0-9]+", " ", city).strip()
+    city = _CITY_ALIASES.get(city, city)
     return hashlib.sha1(f"{comp}|{title}|{city}".encode("utf-8")).hexdigest()[:16]
 
 
@@ -499,13 +577,13 @@ class HimalayasAdapter(PortalAdapter):
                 jd = clean_html_to_readable_text(str(item.get("description") or item.get("excerpt") or ""))
                 # Surface salary info from the richer Himalayas schema
                 salary_parts: list[str] = []
-                sal_min = item.get("salaryMin") or item.get("salary_min")
-                sal_max = item.get("salaryMax") or item.get("salary_max")
+                sal_min = _safe_int(item.get("salaryMin") or item.get("salary_min"))
+                sal_max = _safe_int(item.get("salaryMax") or item.get("salary_max"))
                 sal_cur = str(item.get("salaryCurrency") or "USD")
-                if sal_min:
-                    salary_parts.append(f"{sal_cur} {int(sal_min):,}")
-                if sal_max:
-                    salary_parts.append(f"{int(sal_max):,}")
+                if sal_min is not None:
+                    salary_parts.append(f"{sal_cur} {sal_min:,}")
+                if sal_max is not None:
+                    salary_parts.append(f"{sal_max:,}")
                 salary = "–".join(salary_parts)
                 tags = [str(t) for t in (item.get("parentCategories") or item.get("categories") or []) if t][:5]
                 employment = str(item.get("employmentType") or "").strip()
@@ -722,7 +800,7 @@ class LinkedInIndiaAdapter(PortalAdapter):
 
         results: list[JobOpportunity] = []
         seen: set[str] = set()
-        primary = queries[0]
+        primary = queries[0] if queries else "Software Engineer"
         broad = queries[1] if len(queries) > 1 else primary
         any_success = False
         last_err = ""
@@ -744,6 +822,8 @@ class LinkedInIndiaAdapter(PortalAdapter):
                 if "429" in str(err):
                     consecutive_429s += 1
                     say(f"LinkedIn ({loc}): rate-limited (skipping)")
+                    if consecutive_429s >= 3:
+                        break
                     continue
 
             if ok and n < 3 and broad.lower() != primary.lower():
@@ -846,7 +926,10 @@ class LinkedInIndiaAdapter(PortalAdapter):
         res = client.get(f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{li_id}")
         if res.status_code != 200 or not res.text.strip():
             return False
-        doc = lhtml.fromstring(res.text)
+        try:
+            doc = lhtml.fromstring(res.text)
+        except Exception:
+            return False
         nodes = doc.xpath("//div[contains(@class,'show-more-less-html__markup')]")
         if nodes:
             jd = clean_html_to_readable_text(lhtml.tostring(nodes[0], encoding="unicode"))
@@ -893,7 +976,7 @@ class InternshalaAdapter(PortalAdapter):
             except Exception:
                 continue
             for card in doc.xpath("//div[contains(@class,'individual_internship') and @data-href]"):
-                href = card.get("data-href") or ""
+                href = (card.get("data-href") or "").strip()
                 if not href or href in seen:
                     continue
                 seen.add(href)
@@ -910,7 +993,12 @@ class InternshalaAdapter(PortalAdapter):
                 exp = _txt(card.xpath(".//i[contains(@class,'ic-16-briefcase')]/following-sibling::span"))
                 about = _txt(card.xpath(".//div[contains(@class,'about_job')]//div[contains(@class,'text')]"))
                 skills = [_txt([s]) for s in card.xpath(".//div[contains(@class,'job_skill')]")]
-                full_url = f"https://internshala.com{href}"
+                if href.startswith(("http://", "https://")):
+                    full_url = href
+                elif href.startswith("//"):
+                    full_url = f"https:{href}"
+                else:
+                    full_url = f"https://internshala.com{'' if href.startswith('/') else '/'}{href}"
                 results.append(
                     JobOpportunity(
                         job_id=f"internshala_{_make_id('x', href)[2:]}",
@@ -1043,7 +1131,7 @@ class RemoteOKAdapter(PortalAdapter):
 
         # First element is a legal notice dict, skip it
         items = [item for item in raw if isinstance(item, dict) and item.get("id")]
-        keyword_lower = {w.lower() for q in queries[:3] for w in q.split()}
+        keywords = _keyword_tokens(queries)
         results: list[JobOpportunity] = []
         seen: set[str] = set()
 
@@ -1057,7 +1145,7 @@ class RemoteOKAdapter(PortalAdapter):
             # Filter by keyword relevance (title or tags must touch the search terms)
             tags_text = " ".join(str(t) for t in (item.get("tags") or [])).lower()
             combined = f"{title} {tags_text}".lower()
-            if not any(kw in combined for kw in keyword_lower if len(kw) > 2):
+            if not _matches_any_keyword(combined, keywords):
                 continue
             seen.add(job_url)
             company = str(item.get("company") or "Unknown").strip()
@@ -1108,7 +1196,7 @@ class WeWorkRemotelyAdapter(PortalAdapter):
             self._mark_unhealthy(res.error or f"HTTP {res.status_code}")
             return []
 
-        keyword_lower = {w.lower() for q in queries[:3] for w in q.split() if len(w) > 2}
+        keywords = _keyword_tokens(queries)
         results: list[JobOpportunity] = []
         seen: set[str] = set()
 
@@ -1130,13 +1218,23 @@ class WeWorkRemotelyAdapter(PortalAdapter):
             if not title or not job_url or job_url in seen:
                 continue
 
+            # WWR titles are often "Company: Job Title" — split/strip the company prefix
+            if ":" in title:
+                prefix, rest = title.split(":", 1)
+                if prefix.strip() and rest.strip():
+                    if not company:
+                        company = prefix.strip()
+                        title = rest.strip()
+                    elif prefix.strip().lower() == company.strip().lower():
+                        title = rest.strip()
+
             combined = title.lower()
-            if not any(kw in combined for kw in keyword_lower):
+            if not _matches_any_keyword(combined, keywords):
                 continue
             seen.add(job_url)
 
-            jd = clean_html_to_readable_text(jd_raw)
-            pub_date = _tag("pubDate")[:10] if _tag("pubDate") else ""
+            jd = clean_html_to_readable_text(html_unescape(jd_raw))
+            pub_date = _rss_date_to_iso(_tag("pubDate"))
             region_raw = _tag("region") or "Worldwide Remote"
 
             results.append(
@@ -1187,11 +1285,13 @@ class AdzunaAdapter(PortalAdapter):
         results: list[JobOpportunity] = []
         seen: set[str] = set()
         country = "us" if worldwide_remote else "in"  # Adzuna country code
+        currency = "$" if worldwide_remote else "₹"
+        default_location = "United States" if worldwide_remote else "India"
 
         for q in queries[:2]:
             url = (
                 f"https://api.adzuna.com/v1/api/jobs/{country}/search/1"
-                f"?app_id={self.app_id}&app_key={self.app_key}"
+                f"?app_id={quote_plus(self.app_id)}&app_key={quote_plus(self.app_key)}"
                 f"&what={quote_plus(q)}&results_per_page=50&content-type=application/json"
             )
             if not worldwide_remote and cities:
@@ -1218,15 +1318,15 @@ class AdzunaAdapter(PortalAdapter):
                 company_obj = item.get("company") or {}
                 company = str(company_obj.get("display_name") or "Unknown").strip()
                 loc_obj = item.get("location") or {}
-                location = str(loc_obj.get("display_name") or "India").strip()
+                location = str(loc_obj.get("display_name") or default_location).strip()
                 jd = clean_html_to_readable_text(str(item.get("description") or ""))
-                salary_min = item.get("salary_min")
-                salary_max = item.get("salary_max")
+                smin = _safe_int(item.get("salary_min"))
+                smax = _safe_int(item.get("salary_max"))
                 salary = ""
-                if salary_min and salary_max:
-                    salary = f"₹{int(salary_min):,}–₹{int(salary_max):,}"
-                elif salary_min:
-                    salary = f"₹{int(salary_min):,}+"
+                if smin is not None and smax is not None:
+                    salary = f"{currency}{smin:,}–{currency}{smax:,}"
+                elif smin is not None:
+                    salary = f"{currency}{smin:,}+"
                 cat_obj = item.get("category") or {}
                 tags = [str(cat_obj.get("label") or "")][:1]
                 results.append(
@@ -1280,7 +1380,7 @@ class AshbyAdapter(PortalAdapter):
             self._health_detail = "not configured"
             return []
 
-        keyword_lower = {w.lower() for q in queries[:3] for w in q.split() if len(w) > 2}
+        keywords = _keyword_tokens(queries)
         results: list[JobOpportunity] = []
         failures: list[str] = []
 
@@ -1302,19 +1402,26 @@ class AshbyAdapter(PortalAdapter):
                 job_url = str(item.get("jobUrl") or item.get("applyUrl") or "").strip()
                 if not title or not job_url:
                     continue
+                team_raw = item.get("teamName")
+                team = " ".join(str(t) for t in team_raw if t) if isinstance(team_raw, list) else str(team_raw or "")
+                dept = str(item.get("departmentName") or team or "").strip()
                 # Filter to relevant roles
-                combined = f"{title} {' '.join(str(t) for t in (item.get('teamName') or []))}".lower()
-                if keyword_lower and not any(kw in combined for kw in keyword_lower):
+                combined = f"{title} {team} {dept}".lower()
+                if keywords and not _matches_any_keyword(combined, keywords):
                     continue
-                loc_obj = item.get("location") or {}
-                location = str(loc_obj.get("city") or loc_obj.get("country") or "").strip()
+                loc_obj = item.get("location")
+                if isinstance(loc_obj, dict):
+                    location = str(loc_obj.get("city") or loc_obj.get("country") or "").strip()
+                elif isinstance(loc_obj, str):
+                    location = loc_obj.strip()
+                else:
+                    location = ""
                 if not location:
                     location = "India / Remote"
                 if not worldwide_remote and not _mentions_india(location) and "remote" not in location.lower():
                     continue
                 jd = clean_html_to_readable_text(str(item.get("descriptionHtml") or item.get("description") or ""))
                 is_remote = bool(item.get("isRemote")) or "remote" in location.lower()
-                dept = str(item.get("departmentName") or item.get("teamName") or "").strip()
                 results.append(
                     JobOpportunity(
                         job_id=_make_id("ashby", slug, title, job_url),
@@ -1367,7 +1474,7 @@ class WorkableAdapter(PortalAdapter):
             self._health_detail = "not configured"
             return []
 
-        keyword_lower = {w.lower() for q in queries[:3] for w in q.split() if len(w) > 2}
+        keywords = _keyword_tokens(queries)
         results: list[JobOpportunity] = []
         failures: list[str] = []
 
@@ -1384,7 +1491,13 @@ class WorkableAdapter(PortalAdapter):
                 continue
 
             company = slug.replace("-", " ").replace("_", " ").title()
-            for item in (payload.get("results") or payload if isinstance(payload, list) else []):
+            if isinstance(payload, list):
+                workable_items = payload
+            elif isinstance(payload, dict):
+                workable_items = payload.get("results") or payload.get("jobs") or []
+            else:
+                workable_items = []
+            for item in workable_items:
                 if not isinstance(item, dict):
                     continue
                 title = str(item.get("title") or "").strip()
@@ -1392,16 +1505,24 @@ class WorkableAdapter(PortalAdapter):
                 job_url = f"https://apply.workable.com/{slug}/j/{shortcode}" if shortcode else ""
                 if not title or not job_url:
                     continue
-                combined = title.lower()
-                if keyword_lower and not any(kw in combined for kw in keyword_lower):
+                dept_raw = item.get("department")
+                if isinstance(dept_raw, list):
+                    dept = ", ".join(str(d) for d in dept_raw if d)
+                else:
+                    dept = str(dept_raw or "").strip()
+                combined = f"{title} {dept}".lower()
+                if keywords and not _matches_any_keyword(combined, keywords):
                     continue
                 city = str(item.get("city") or "").strip()
                 country = str(item.get("country") or "").strip()
                 location = ", ".join(p for p in [city, country] if p) or "India"
                 if not worldwide_remote and not _mentions_india(location) and "remote" not in location.lower():
                     continue
-                is_remote = bool(item.get("remote")) or "remote" in location.lower()
-                dept = str(item.get("department") or "").strip()
+                is_remote = (
+                    bool(item.get("remote"))
+                    or str(item.get("workplace") or "").lower() == "remote"
+                    or "remote" in location.lower()
+                )
                 jd = clean_html_to_readable_text(str(item.get("description") or ""))
                 results.append(
                     JobOpportunity(
@@ -1414,7 +1535,7 @@ class WorkableAdapter(PortalAdapter):
                         ats_type="Workable API",
                         apply_url=job_url,
                         source_links={self.name: job_url},
-                        published_at=str(item.get("published_on") or item.get("created_at") or "")[:10],
+                        published_at=_epoch_to_date(item.get("published_on") or item.get("created_at")),
                         tags=[dept] if dept else [],
                         brief_note=build_extractive_tldr(jd) if jd else f"{title} at {company}.",
                         full_description=jd or f"{title} at {company}.",
@@ -1457,35 +1578,24 @@ class JoobleAdapter(PortalAdapter):
 
         for q in queries[:2]:
             for loc in search_locations[:3]:
-                body = json.dumps({"keywords": q, "location": loc}).encode()
+                body = json.dumps({"keywords": q, "location": loc})
                 url = f"https://jooble.org/api/{self.api_key}"
-                # Jooble uses POST — bypass the GET-only cache; use a stable cache key
-                cache_url = f"{url}?q={quote_plus(q)}&loc={quote_plus(loc)}"
-                cached = client.cache.get(cache_url) if client.cache else None
-                if cached and not bypass_cache:
-                    res_text = cached.text
-                    status = 200
-                else:
-                    try:
-                        raw = client._get_client().post(
-                            url,
-                            content=body,
-                            headers={"Content-Type": "application/json"},
-                        )
-                        status = raw.status_code
-                        res_text = raw.text if status == 200 else ""
-                        if status == 200 and client.cache:
-                            client.cache.set(cache_url, 200, res_text)
-                    except Exception as exc:
-                        self._mark_unhealthy(f"{type(exc).__name__}: {exc}")
-                        return results
-
-                if status != 200 or not res_text:
-                    self._mark_unhealthy(f"HTTP {status}")
+                # Jooble uses POST — cache by stable key and redact the API key from logs/errors
+                cache_key = f"jooble://search?q={quote_plus(q)}&loc={quote_plus(loc)}"
+                res = client.post(
+                    url,
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                    cache_key=cache_key,
+                    bypass_cache=bypass_cache,
+                    redact=self.api_key,
+                )
+                if res.status_code != 200 or not res.text:
+                    self._mark_unhealthy(res.error or f"HTTP {res.status_code}")
                     return results
 
                 try:
-                    payload = json.loads(res_text)
+                    payload = json.loads(res.text)
                 except Exception:
                     continue
 
@@ -1497,7 +1607,11 @@ class JoobleAdapter(PortalAdapter):
                     seen_urls.add(job_url)
                     company = str(item.get("company") or "Unknown").strip()
                     location = str(item.get("location") or loc).strip()
-                    if classify_indian_region(location) is None and "india" not in location.lower():
+                    if (
+                        not worldwide_remote
+                        and classify_indian_region(location) is None
+                        and "india" not in location.lower()
+                    ):
                         location = f"{location}, India"
                     jd = clean_html_to_readable_text(str(item.get("snippet") or ""))
                     salary = str(item.get("salary") or "").strip()
@@ -1555,7 +1669,7 @@ class SmartRecruitersAdapter(PortalAdapter):
             self._health_detail = "not configured"
             return []
 
-        keyword_lower = {w.lower() for q in queries[:3] for w in q.split() if len(w) > 2}
+        keywords = _keyword_tokens(queries)
         results: list[JobOpportunity] = []
         failures: list[str] = []
 
@@ -1573,6 +1687,8 @@ class SmartRecruitersAdapter(PortalAdapter):
 
             company = slug.replace("-", " ").replace("_", " ").title()
             for item in payload.get("content") or []:
+                if not isinstance(item, dict):
+                    continue
                 title = str(item.get("name") or "").strip()
                 ref_num = str(item.get("refNumber") or item.get("id") or "").strip()
                 job_url = (
@@ -1581,21 +1697,29 @@ class SmartRecruitersAdapter(PortalAdapter):
                 )
                 if not title or not job_url:
                     continue
-                combined = title.lower()
-                if keyword_lower and not any(kw in combined for kw in keyword_lower):
+                dept_obj = item.get("department") or {}
+                dept = str(dept_obj.get("label") or "").strip() if isinstance(dept_obj, dict) else ""
+                combined = f"{title} {dept}".lower()
+                if keywords and not _matches_any_keyword(combined, keywords):
                     continue
-                loc_obj = item.get("location") or {}
+                loc_obj = item.get("location") if isinstance(item.get("location"), dict) else {}
                 city = str(loc_obj.get("city") or "").strip()
-                country = str(loc_obj.get("country") or "").strip()
+                raw_country = str(loc_obj.get("country") or "").strip()
+                country = _COUNTRY_NAMES.get(raw_country.lower(), raw_country)
                 location = ", ".join(p for p in [city, country] if p) or "India"
                 if not worldwide_remote and not _mentions_india(location) and "remote" not in location.lower():
                     continue
                 is_remote = bool(loc_obj.get("remote")) or "remote" in location.lower()
-                dept_obj = item.get("department") or {}
-                dept = str(dept_obj.get("label") or "").strip()
                 type_obj = item.get("typeOfEmployment") or {}
-                emp_type = str(type_obj.get("label") or "").strip()
-                jd = clean_html_to_readable_text(str(item.get("jobAd") or {}).get("sections", {}).get("jobDescription", {}).get("text", "") if isinstance(item.get("jobAd"), dict) else "")
+                emp_type = str(type_obj.get("label") or "").strip() if isinstance(type_obj, dict) else ""
+                jd = ""
+                job_ad = item.get("jobAd")
+                if isinstance(job_ad, dict):
+                    sections = job_ad.get("sections")
+                    if isinstance(sections, dict):
+                        desc = sections.get("jobDescription")
+                        if isinstance(desc, dict):
+                            jd = clean_html_to_readable_text(str(desc.get("text") or ""))
                 results.append(
                     JobOpportunity(
                         job_id=_make_id("sr", slug, title, job_url),
@@ -1810,7 +1934,7 @@ class WebJobSearchService:
                 if "remote" not in job.work_mode.lower() and "remote" not in job.location.lower():
                     continue
             else:
-                if not matches_region_scope(job.location, scope):
+                if not matches_india_scope_or_global_remote(job.location, job.work_mode, scope):
                     continue
                 if plan.remote_only and "remote" not in job.work_mode.lower():
                     continue
@@ -1927,7 +2051,9 @@ class WebJobSearchService:
             if t and t.lower() not in {x.lower() for x in terms}:
                 terms.append(t)
 
-        lower_role = (profile.primary_role or plan.role_query or "").lower()
+        lower_role = re.sub(
+            r"[^a-z0-9+#.]+", " ", (profile.primary_role or plan.role_query or "").lower()
+        )
         for key, syns in role_synonyms.items():
             if key in lower_role:
                 for s in syns:

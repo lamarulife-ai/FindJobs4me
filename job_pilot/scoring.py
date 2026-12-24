@@ -15,6 +15,14 @@ from job_pilot.relevance import classify_job_category
 _ROLE_STOPWORDS = {"senior", "junior", "mid", "lead", "principal", "staff", "sr", "jr"}
 _GENERIC_TITLES = {"engineer", "developer", "executive", "manager", "analyst", "associate", "intern", "trainee"}
 _WEAK_IT_SKILLS = {"Excel", "Agile", "Scrum", "Jira"}
+_SOFTWARE_ROLE_TOKENS = frozenset({
+    "software", "backend", "frontend", "fullstack", "full", "stack", "web", "mobile",
+    "application", "applications", "api", "platform", "devops", "cloud", "sre",
+    "qa", "test", "testing", "sdet", "python", "java", "javascript", "typescript",
+    "react", "angular", "vue", "node", "nodejs", "php", "dotnet", "kotlin", "swift",
+    "ruby", "golang", "rust", "scala", "android", "ios", "flutter", "embedded",
+    "firmware", "aws", "azure", "gcp", "kubernetes", "docker",
+})
 
 
 def profile_is_it(profile: CandidateProfile) -> bool:
@@ -27,22 +35,28 @@ def profile_is_it(profile: CandidateProfile) -> bool:
 def extract_jd_experience_range(text: str) -> tuple[int, int | None] | None:
     """Parse required minimum (and optional maximum) years of experience from a JD."""
     lower = (text or "").lower()
-    m = re.search(r"(\d{1,2})\s*(?:to|-|–)\s*(\d{1,2})\s*\+?\s*years?", lower)
+    yrs = r"(?:years?|yrs?\.?)"
+    m = re.search(rf"(\d{{1,2}})\s*(?:to|-|–)\s*(\d{{1,2}})\s*\+?\s*{yrs}", lower)
     if m:
         lo, hi = int(m.group(1)), int(m.group(2))
         if lo <= hi <= 35:
             return lo, hi
-    m2 = re.search(r"(\d{1,2})\s*\+?\s*years?(?:\s+of)?(?:\s+\w+){0,2}\s+experience", lower)
+    m2 = re.search(rf"(\d{{1,2}})\s*\+?\s*{yrs}(?:\s+of)?(?:\s+\w+){{0,2}}\s+experience", lower)
     if m2:
         val = int(m2.group(1))
         if val <= 35:
             return val, None
-    m3 = re.search(r"(?:minimum|at\s+least|min\.?)\s+(\d{1,2})\s*\+?\s*years?", lower)
+    m3 = re.search(rf"(?:minimum|at\s+least|min\.?)\s+(\d{{1,2}})\s*\+?\s*{yrs}", lower)
     if m3:
         val = int(m3.group(1))
         if val <= 35:
             return val, None
-    if re.search(r"\b(?:fresher|0\s*[-–]\s*1\s*years?|entry[- ]level)\b", lower):
+    m4 = re.search(rf"experience\s*(?:of|:|–|-|=)?\s*(\d{{1,2}})\s*\+?\s*{yrs}", lower)
+    if m4:
+        val = int(m4.group(1))
+        if val <= 35:
+            return val, None
+    if re.search(rf"\b(?:fresher|0\s*[-–]\s*1\s*{yrs}|entry[- ]level)\b", lower):
         return 0, 1
     return None
 
@@ -104,7 +118,10 @@ def score_job(
     # e.g. "Data Engineer" vs "Civil Engineer" — both share "engineer" (generic)
     # but have no domain overlap ("data" / "civil"), so cap the score hard.
     domain_tokens = role_tokens - _GENERIC_TITLES
-    if domain_tokens and not (domain_tokens & title_tokens):
+    shares_software_domain = bool(
+        domain_tokens & _SOFTWARE_ROLE_TOKENS and title_tokens & _SOFTWARE_ROLE_TOKENS
+    )
+    if domain_tokens and not (domain_tokens & title_tokens) and not shares_software_domain:
         sim = min(sim, 34.0)
     elif not domain_tokens and not ((role_tokens - _GENERIC_TITLES) & title_tokens):
         # Fully generic role (e.g. "Engineer") — still apply the structural cap

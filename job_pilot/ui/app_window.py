@@ -22,7 +22,7 @@ from job_pilot.regions import (
     INDIA_REGION_SCOPES,
     SCOPE_ALL,
     classify_indian_region,
-    matches_region_scope,
+    matches_india_scope_or_global_remote,
 )
 from job_pilot.relevance import DATE_FILTERS, is_within_days
 from job_pilot.resume_tailor import ResumeTailorService
@@ -109,11 +109,7 @@ class FindJobs4meApp(ctk.CTk):
         ]
         if not non_india_ids:
             return
-        with self.db._lock, self.db._connect() as conn:
-            conn.executemany(
-                "DELETE FROM jobs WHERE job_id = ? AND status = 'queued'",
-                [(jid,) for jid in non_india_ids],
-            )
+        self.db.delete_queued_jobs_by_ids(non_india_ids)
 
     # =========================================================================
     # UI Construction
@@ -318,7 +314,9 @@ class FindJobs4meApp(ctk.CTk):
         self._refresh_main_view()
 
         matching_cached = [
-            j for j in self.db.list_jobs("queued") if matches_region_scope(j.location, selected_scope)
+            j
+            for j in self.db.list_jobs("queued")
+            if matches_india_scope_or_global_remote(j.location, j.work_mode, selected_scope)
         ]
         if not matching_cached and not self._busy and (self.profile.primary_role or self.profile.skills):
             self._on_reload_jobs_clicked(bypass_cache=False)
@@ -358,7 +356,7 @@ class FindJobs4meApp(ctk.CTk):
                 if worldwide_remote:
                     if "remote" not in j.work_mode.lower() and "remote" not in j.location.lower():
                         continue
-                elif not matches_region_scope(j.location, selected_scope):
+                elif not matches_india_scope_or_global_remote(j.location, j.work_mode, selected_scope):
                     continue
                 if j.match_score < min_score:
                     continue
