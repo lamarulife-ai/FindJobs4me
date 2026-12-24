@@ -35,7 +35,7 @@ echo  Setup complete. Starting FindJobs4me...
 echo.
 
 :run
-".venv\Scripts\python.exe" main.py
+".venv\Scripts\python.exe" main.py %*
 if errorlevel 1 (
     echo.
     echo  The app closed because of an error. See the data\logs folder for details.

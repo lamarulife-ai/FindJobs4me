@@ -38,6 +38,7 @@ class JobPilotDatabase:
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout = 5000")
         return conn
 
     @contextmanager
@@ -52,6 +53,8 @@ class JobPilotDatabase:
 
     def _init_schema(self) -> None:
         with self._lock, self._connection() as conn:
+            conn.execute("PRAGMA journal_mode = WAL")
+            conn.execute("PRAGMA synchronous = NORMAL")
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS candidate_profile (
@@ -253,26 +256,52 @@ class JobPilotDatabase:
         notes: str = "",
         follow_up_date: str | None = None,
         auto_followup_days: int = 0,
+        *,
+        clear_notes: bool = False,
+        clear_follow_up: bool = False,
     ) -> None:
         now = datetime.now().isoformat(timespec="seconds")
         applied_at = now if status == "applied" else ""
-        if follow_up_date is None and status == "applied" and auto_followup_days > 0:
+        if follow_up_date is None and not clear_follow_up and status == "applied" and auto_followup_days > 0:
             follow_up_date = (date.today() + timedelta(days=auto_followup_days)).isoformat()
-        fu = follow_up_date or ""
+        fu = "" if clear_follow_up else (follow_up_date or "")
+        notes_val = "" if clear_notes else notes
         with self._lock, self._connection() as conn:
             conn.execute(
                 """
                 UPDATE jobs
                 SET status = ?,
                     applied_at = CASE WHEN ? != '' THEN ? ELSE applied_at END,
-                    notes = CASE WHEN ? != '' THEN ? ELSE notes END,
-                    follow_up_date = CASE WHEN ? != '' THEN ? ELSE follow_up_date END,
+                    notes = CASE WHEN ? OR ? != '' THEN ? ELSE notes END,
+                    follow_up_date = CASE WHEN ? OR ? != '' THEN ? ELSE follow_up_date END,
                     is_new = 0,
                     updated_at = ?
                 WHERE job_id = ?
                 """,
-                (status, applied_at, applied_at, notes, notes, fu, fu, now, job_id),
+                (
+                    status,
+                    applied_at,
+                    applied_at,
+                    1 if clear_notes else 0,
+                    notes_val,
+                    notes_val,
+                    1 if clear_follow_up else 0,
+                    fu,
+                    fu,
+                    now,
+                    job_id,
+                ),
             )
+
+    def get_job(self, job_id: str) -> JobOpportunity | None:
+        with self._lock, self._connection() as conn:
+            row = conn.execute("SELECT * FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+            return self._row_to_job(row) if row else None
+
+    def delete_job(self, job_id: str) -> bool:
+        with self._lock, self._connection() as conn:
+            cur = conn.execute("DELETE FROM jobs WHERE job_id = ?", (job_id,))
+            return bool(cur.rowcount)
 
     def link_tailored_resume(self, job_id: str, resume_path: str | Path) -> None:
         """Associate an exported tailored PDF/DOCX file path with its job record."""
@@ -386,11 +415,12 @@ class JobPilotDatabase:
         posted_filter: str = "Any time",
         job_type: str = "IT first, then Non-IT",
     ) -> SavedSearch:
-        sid = hashlib.sha1(f"{name}|{role_query}|{region_scope}".encode("utf-8")).hexdigest()[:12]
+        clean_name = name.strip() or f"{role_query.strip() or 'Jobs'} ({region_scope})"
+        sid = hashlib.sha1(clean_name.lower().encode("utf-8")).hexdigest()[:12]
         now = datetime.now().isoformat(timespec="seconds")
         saved = SavedSearch(
             search_id=sid,
-            name=name.strip() or f"{role_query} ({region_scope})",
+            name=clean_name,
             role_query=role_query.strip(),
             region_scope=region_scope,
             posted_filter=posted_filter,
@@ -503,9 +533,10 @@ class JobPilotDatabase:
                 conn.execute("DELETE FROM candidate_profile")
                 conn.execute("DELETE FROM jobs")
                 conn.execute("DELETE FROM saved_searches")
-            # VACUUM must run outside a transaction and rewrites free pages so wiped
-            # resume/job text does not linger in the database file.
+            # Checkpoint WAL and VACUUM outside a transaction so wiped resume/job text
+            # does not linger in the database file or WAL journal.
             with closing(self._connect()) as conn:
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
                 conn.execute("VACUUM")
 
         if tailored_dir and tailored_dir.exists():
@@ -522,6 +553,7 @@ class JobPilotDatabase:
                 with closing(sqlite3.connect(str(cache_db_path))) as conn:
                     with conn:
                         conn.execute("DELETE FROM http_cache")
+                    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
                     conn.execute("VACUUM")
             except Exception:
                 pass

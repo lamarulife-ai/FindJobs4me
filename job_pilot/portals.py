@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import threading
 from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
@@ -327,6 +328,8 @@ class RemotiveAdapter(PortalAdapter):
         results: list[JobOpportunity] = []
         any_ok = False
         for q in queries[:2]:
+            if client.is_cancelled():
+                break
             url = f"https://remotive.com/api/remote-jobs?search={quote_plus(q)}&limit=40"
             res = client.get(url, bypass_cache=bypass_cache)
             if res.status_code != 200:
@@ -336,7 +339,8 @@ class RemotiveAdapter(PortalAdapter):
             try:
                 payload = json.loads(res.text)
             except Exception as exc:
-                self._mark_unhealthy(f"JSON {type(exc).__name__}")
+                if not any_ok:
+                    self._mark_unhealthy(f"JSON {type(exc).__name__}")
                 break
             any_ok = True
             for item in payload.get("jobs") or []:
@@ -378,7 +382,8 @@ class RemotiveAdapter(PortalAdapter):
                         full_description=jd,
                     )
                 )
-        self._mark_ok(len(results))
+        if any_ok:
+            self._mark_ok(len(results))
         return results
 
 
@@ -548,6 +553,8 @@ class HimalayasAdapter(PortalAdapter):
         any_ok = False
 
         for url in urls:
+            if client.is_cancelled():
+                break
             res = client.get(url, bypass_cache=bypass_cache)
             if res.status_code != 200:
                 if not any_ok:
@@ -556,7 +563,8 @@ class HimalayasAdapter(PortalAdapter):
             try:
                 payload = json.loads(res.text)
             except Exception as exc:
-                self._mark_unhealthy(f"JSON {type(exc).__name__}")
+                if not any_ok:
+                    self._mark_unhealthy(f"JSON {type(exc).__name__}")
                 break
             any_ok = True
 
@@ -609,7 +617,8 @@ class HimalayasAdapter(PortalAdapter):
                         full_description=jd,
                     )
                 )
-        self._mark_ok(len(results))
+        if any_ok:
+            self._mark_ok(len(results))
         return results
 
 
@@ -640,6 +649,8 @@ class GreenhouseAdapter(PortalAdapter):
         results: list[JobOpportunity] = []
         failures: list[str] = []
         for board in self.boards:
+            if client.is_cancelled():
+                break
             url = f"https://boards-api.greenhouse.io/v1/boards/{quote_plus(board)}/jobs?content=true"
             res = client.get(url, bypass_cache=bypass_cache)
             if res.status_code != 200:
@@ -715,6 +726,8 @@ class LeverAdapter(PortalAdapter):
         results: list[JobOpportunity] = []
         failures: list[str] = []
         for company_slug in self.companies:
+            if client.is_cancelled():
+                break
             url = f"https://api.lever.co/v0/postings/{quote_plus(company_slug)}?mode=json"
             res = client.get(url, bypass_cache=bypass_cache)
             if res.status_code != 200:
@@ -791,8 +804,6 @@ class LinkedInIndiaAdapter(PortalAdapter):
     def search(
         self, queries, locations, cities, scope, days, client, say, bypass_cache=False, worldwide_remote=False
     ) -> list[JobOpportunity]:
-        import time as _time
-
         # Only apply the inter-request delay when making real network calls.
         # When rate_limit_seconds == 0 (MockTransport in tests) we skip the sleep
         # so the test suite doesn't hang.
@@ -807,10 +818,13 @@ class LinkedInIndiaAdapter(PortalAdapter):
         consecutive_429s = 0
 
         for loc in locations[:10]:
+            if client.is_cancelled():
+                break
             # Back off harder if we hit repeated 429s — LinkedIn is throttling us
             if throttle > 0 and consecutive_429s >= 2:
                 say(f"LinkedIn: rate-limited, pausing {consecutive_429s * 2}s…")
-                _time.sleep(consecutive_429s * 2)
+                if not client.sleep(consecutive_429s * 2):
+                    break
 
             ok, n, err = self._query_location(client, primary, loc, days, seen, results, bypass_cache)
             if ok:
@@ -827,8 +841,8 @@ class LinkedInIndiaAdapter(PortalAdapter):
                     continue
 
             if ok and n < 3 and broad.lower() != primary.lower():
-                if throttle > 0:
-                    _time.sleep(throttle)
+                if throttle > 0 and not client.sleep(throttle):
+                    break
                 ok2, n2, err2 = self._query_location(client, broad, loc, days, seen, results, bypass_cache)
                 if ok2:
                     n += n2
@@ -836,8 +850,8 @@ class LinkedInIndiaAdapter(PortalAdapter):
                     last_err = err2
             say(f"LinkedIn ({loc}): {n} listings")
             # Throttle between location-level requests to stay under LinkedIn's rate limit
-            if throttle > 0:
-                _time.sleep(throttle)
+            if throttle > 0 and not client.sleep(throttle):
+                break
 
         if not any_success and last_err:
             self._mark_unhealthy(last_err)
@@ -866,6 +880,8 @@ class LinkedInIndiaAdapter(PortalAdapter):
 
         # Fetch up to 3 pages (start=0, 25, 50 → up to 75 results per location/keyword)
         for start in (0, 25, 50):
+            if client.is_cancelled():
+                break
             url = f"{base_url}&start={start}{base_tpr}"
             res = client.get(url, bypass_cache=bypass_cache)
             if res.status_code != 200 or not res.text.strip():
@@ -965,6 +981,8 @@ class InternshalaAdapter(PortalAdapter):
         any_ok = False
         last_err = ""
         for url in urls[:10]:
+            if client.is_cancelled():
+                break
             res = client.get(url, bypass_cache=bypass_cache)
             if res.status_code != 200:
                 last_err = res.error or f"HTTP {res.status_code}"
@@ -1047,6 +1065,8 @@ class FreshersworldAdapter(PortalAdapter):
         any_ok = False
         last_err = ""
         for url in urls[:10]:
+            if client.is_cancelled():
+                break
             res = client.get(url, bypass_cache=bypass_cache)
             if res.status_code != 200:
                 last_err = res.error or f"HTTP {res.status_code}"
@@ -1284,28 +1304,40 @@ class AdzunaAdapter(PortalAdapter):
 
         results: list[JobOpportunity] = []
         seen: set[str] = set()
+        any_ok = False
         country = "us" if worldwide_remote else "in"  # Adzuna country code
         currency = "$" if worldwide_remote else "₹"
         default_location = "United States" if worldwide_remote else "India"
 
         for q in queries[:2]:
+            if client.is_cancelled():
+                break
+            where_part = cities[0] if (not worldwide_remote and cities) else ""
             url = (
                 f"https://api.adzuna.com/v1/api/jobs/{country}/search/1"
                 f"?app_id={quote_plus(self.app_id)}&app_key={quote_plus(self.app_key)}"
                 f"&what={quote_plus(q)}&results_per_page=50&content-type=application/json"
             )
-            if not worldwide_remote and cities:
-                url += f"&where={quote_plus(cities[0])}"
-            res = client.get(url, bypass_cache=bypass_cache)
+            if where_part:
+                url += f"&where={quote_plus(where_part)}"
+            cache_key = f"adzuna://{country}/search?q={quote_plus(q)}&where={quote_plus(where_part)}"
+            res = client.get(
+                url,
+                bypass_cache=bypass_cache,
+                cache_key=cache_key,
+                redact=(self.app_id, self.app_key, quote_plus(self.app_id), quote_plus(self.app_key)),
+            )
             if res.status_code != 200:
-                if not results:
+                if not any_ok:
                     self._mark_unhealthy(res.error or f"HTTP {res.status_code}")
                 break
             try:
                 payload = json.loads(res.text)
             except Exception as exc:
-                self._mark_unhealthy(f"JSON {type(exc).__name__}")
+                if not any_ok:
+                    self._mark_unhealthy(f"JSON {type(exc).__name__}")
                 break
+            any_ok = True
 
             for item in payload.get("results") or []:
                 job_url = str(item.get("redirect_url") or "").strip()
@@ -1347,7 +1379,8 @@ class AdzunaAdapter(PortalAdapter):
                         full_description=jd or f"{title} at {company}.",
                     )
                 )
-        self._mark_ok(len(results))
+        if any_ok:
+            self._mark_ok(len(results))
         return results
 
 
@@ -1385,6 +1418,8 @@ class AshbyAdapter(PortalAdapter):
         failures: list[str] = []
 
         for slug in self.companies:
+            if client.is_cancelled():
+                break
             url = f"https://api.ashbyhq.com/posting-api/job-board/{quote_plus(slug)}"
             res = client.get(url, bypass_cache=bypass_cache)
             if res.status_code != 200:
@@ -1479,6 +1514,8 @@ class WorkableAdapter(PortalAdapter):
         failures: list[str] = []
 
         for slug in self.companies:
+            if client.is_cancelled():
+                break
             url = f"https://apply.workable.com/api/v3/accounts/{quote_plus(slug)}/jobs"
             res = client.get(url, bypass_cache=bypass_cache)
             if res.status_code != 200:
@@ -1578,6 +1615,8 @@ class JoobleAdapter(PortalAdapter):
 
         for q in queries[:2]:
             for loc in search_locations[:3]:
+                if client.is_cancelled():
+                    break
                 body = json.dumps({"keywords": q, "location": loc})
                 url = f"https://jooble.org/api/{self.api_key}"
                 # Jooble uses POST — cache by stable key and redact the API key from logs/errors
@@ -1674,6 +1713,8 @@ class SmartRecruitersAdapter(PortalAdapter):
         failures: list[str] = []
 
         for slug in self.companies:
+            if client.is_cancelled():
+                break
             url = f"https://api.smartrecruiters.com/v1/companies/{quote_plus(slug)}/postings"
             res = client.get(url, bypass_cache=bypass_cache)
             if res.status_code != 200:
@@ -1806,9 +1847,13 @@ class WebJobSearchService:
     ) -> None:
         self.config = config or load_config()
         self._logger = get_logger("job_pilot.portals")
+        self._custom_adapters = adapters is not None
         self.cache = cache or SQLiteHttpCache(
             self.config.cache_db_path(),
             ttl_seconds=self.config.cache_ttl_seconds,
+        )
+        host_limits = (
+            {"www.linkedin.com": 1.0, "in.linkedin.com": 1.0} if transport is None else None
         )
         self.http = CachedHttpClient(
             cache=self.cache,
@@ -1816,8 +1861,16 @@ class WebJobSearchService:
             rate_limit_seconds=0.0 if transport is not None else 0.3,
             backoff_base=0.0 if transport is not None else 0.5,
             transport=transport,
+            host_rate_limits=host_limits,
         )
-        default_adapters: list[PortalAdapter] = [
+        self.adapters: list[PortalAdapter] = adapters if adapters is not None else self._build_default_adapters()
+        self.last_portal_counts: dict[str, int] = {}
+        self.last_portal_health: dict[str, tuple[bool, str]] = {}
+        self.last_had_healthy_portal: bool = True
+        self.last_was_cancelled: bool = False
+
+    def _build_default_adapters(self) -> list[PortalAdapter]:
+        adapters: list[PortalAdapter] = [
             # ── Zero-auth official APIs ─────────────────────────────────────
             RemotiveAdapter(),
             JobicyAdapter(),
@@ -1832,24 +1885,33 @@ class WebJobSearchService:
             SmartRecruitersAdapter(companies=tuple(self.config.smartrecruiters_companies)),
         ]
         if self.config.lever_companies:
-            default_adapters.append(LeverAdapter(companies=tuple(self.config.lever_companies)))
+            adapters.append(LeverAdapter(companies=tuple(self.config.lever_companies)))
         # ── Key-required APIs (gracefully skip when not configured) ──────────
         if self.config.adzuna_app_id and self.config.adzuna_app_key:
-            default_adapters.append(
+            adapters.append(
                 AdzunaAdapter(app_id=self.config.adzuna_app_id, app_key=self.config.adzuna_app_key)
             )
         if self.config.jooble_api_key:
-            default_adapters.append(JoobleAdapter(api_key=self.config.jooble_api_key))
-        default_adapters.extend(
+            adapters.append(JoobleAdapter(api_key=self.config.jooble_api_key))
+        adapters.extend(
             [
                 LinkedInIndiaAdapter(),
                 InternshalaAdapter(),
                 FreshersworldAdapter(),
             ]
         )
-        self.adapters: list[PortalAdapter] = adapters or default_adapters
-        self.last_portal_counts: dict[str, int] = {}
-        self.last_portal_health: dict[str, tuple[bool, str]] = {}
+        return adapters
+
+    def update_config(self, config: AppConfig) -> None:
+        """Apply updated settings live (rebuilds adapters, refreshes cache TTL and HTTP retries)."""
+        self.config = config
+        self.cache.ttl_seconds = max(0, int(config.cache_ttl_seconds))
+        self.http.retries = max(0, int(config.http_retries))
+        if not self._custom_adapters:
+            self.adapters = self._build_default_adapters()
+
+    def close(self) -> None:
+        self.http.close()
 
     def format_health_summary(self) -> str:
         """Human-readable portal health strip for UI status bar (e.g., 'Remotive: OK (4) · LinkedIn: unavailable')."""
@@ -1866,6 +1928,7 @@ class WebJobSearchService:
         limit: int = 120,
         bypass_cache: bool = False,
         history_prefs: dict[str, set[str]] | None = None,
+        cancel_event: threading.Event | None = None,
     ) -> list[JobOpportunity]:
         scope = plan.region_scope or profile.region_scope
         queries = self._build_search_terms(plan, profile)
@@ -1877,12 +1940,6 @@ class WebJobSearchService:
             if progress_cb:
                 progress_cb(msg)
 
-        # Always run ALL adapters regardless of scope or remote_only flag.
-        # Previous logic excluded official remote APIs (Remotive, Jobicy, Himalayas,
-        # Arbeitnow, Greenhouse) whenever a specific state was selected and remote_only
-        # was False — leaving only LinkedIn (429'd) + Internshala + Freshersworld, which
-        # produced near-zero results. Official APIs are always valuable: they surface
-        # India-eligible or APAC-open roles no matter the scope setting.
         if plan.worldwide_remote:
             active_adapters = [a for a in self.adapters if a.is_official_api] or list(self.adapters)
             say(f"Searching worldwide remote portals for '{queries[0]}'…")
@@ -1893,84 +1950,92 @@ class WebJobSearchService:
         raw: list[JobOpportunity] = []
         counts: dict[str, int] = {}
         health: dict[str, tuple[bool, str]] = {}
+        self.last_was_cancelled = False
+        self.http.set_cancel_event(cancel_event)
 
-        with ThreadPoolExecutor(max_workers=max(1, len(active_adapters))) as pool:
-            futures = {
-                pool.submit(
-                    adapter.search,
-                    queries,
-                    locations,
-                    cities,
-                    scope,
-                    days,
-                    self.http,
-                    say,
-                    bypass_cache,
-                    plan.worldwide_remote,
-                ): adapter
-                for adapter in active_adapters
-            }
-            for fut in as_completed(futures):
-                adapter = futures[fut]
-                try:
-                    batch = fut.result()
-                except Exception as exc:
-                    adapter._mark_unhealthy(type(exc).__name__)
-                    self._logger.exception("Portal adapter %s crashed", adapter.name)
-                    batch = []
-                counts[adapter.name] = len(batch)
-                health[adapter.name] = adapter.is_healthy()
-                raw.extend(batch)
-                _, detail = health[adapter.name]
-                say(f"{adapter.name}: {detail}")
-
-        self.last_portal_counts = counts
-        self.last_portal_health = health
-
-        # Filter by worldwide remote mode OR India region scope + posted date before deduplication
-        eligible: list[JobOpportunity] = []
-        for job in raw:
-            if plan.worldwide_remote:
-                if "remote" not in job.work_mode.lower() and "remote" not in job.location.lower():
-                    continue
-            else:
-                if not matches_india_scope_or_global_remote(job.location, job.work_mode, scope):
-                    continue
-                if plan.remote_only and "remote" not in job.work_mode.lower():
-                    continue
-            if not is_within_days(job.published_at, days):
-                continue
-            eligible.append(job)
-
-        jobs = deduplicate_jobs(eligible)
-        for job in jobs:
-            self._score_job_against_profile(job, profile, plan, config=self.config, history_prefs=history_prefs)
-        jobs.sort(key=lambda j: (j.category != "IT", -j.match_score))
-
-        # Hydrate full JDs for the top 12 candidates in parallel and re-score with complete JD text
-        to_hydrate = [j for j in jobs if needs_full_jd(j)][:12]
-        if to_hydrate:
-            total = len(to_hydrate)
-            say(f"Loading full JDs for {total} job(s) in parallel…")
-            with ThreadPoolExecutor(max_workers=min(4, total)) as pool:
-                futures = {pool.submit(self.fetch_full_jd_if_needed, j): j for j in to_hydrate}
-                for done, fut in enumerate(as_completed(futures), start=1):
-                    job = futures[fut]
+        try:
+            with ThreadPoolExecutor(max_workers=max(1, len(active_adapters))) as pool:
+                futures = {
+                    pool.submit(
+                        adapter.search,
+                        queries,
+                        locations,
+                        cities,
+                        scope,
+                        days,
+                        self.http,
+                        say,
+                        bypass_cache,
+                        plan.worldwide_remote,
+                    ): adapter
+                    for adapter in active_adapters
+                }
+                for fut in as_completed(futures):
+                    adapter = futures[fut]
                     try:
-                        fut.result()
+                        batch = fut.result()
                     except Exception as exc:
-                        self._logger.warning("Full JD hydration failed for %s: %s", job.job_id, exc)
-                    self._score_job_against_profile(
-                        job, profile, plan, config=self.config, history_prefs=history_prefs
-                    )
-                    say(f"Full JD {done}/{total}: {job.title[:30]} ({job.source})")
+                        adapter._mark_unhealthy(type(exc).__name__)
+                        self._logger.exception("Portal adapter %s crashed", adapter.name)
+                        batch = []
+                    counts[adapter.name] = len(batch)
+                    health[adapter.name] = adapter.is_healthy()
+                    raw.extend(batch)
+                    _, detail = health[adapter.name]
+                    say(f"{adapter.name}: {detail}")
 
-        jobs.sort(key=lambda j: (j.category != "IT", -j.match_score))
-        return jobs[:limit]
+            self.last_portal_counts = counts
+            self.last_portal_health = health
+            self.last_had_healthy_portal = any(ok for ok, _ in health.values()) if health else False
+            if cancel_event is not None and cancel_event.is_set():
+                self.last_was_cancelled = True
+
+            # Filter by worldwide remote mode OR India region scope + posted date before deduplication
+            eligible: list[JobOpportunity] = []
+            for job in raw:
+                if plan.worldwide_remote:
+                    if "remote" not in job.work_mode.lower() and "remote" not in job.location.lower():
+                        continue
+                else:
+                    if not matches_india_scope_or_global_remote(job.location, job.work_mode, scope):
+                        continue
+                    if plan.remote_only and "remote" not in job.work_mode.lower():
+                        continue
+                if not is_within_days(job.published_at, days):
+                    continue
+                eligible.append(job)
+
+            jobs = deduplicate_jobs(eligible)
+            for job in jobs:
+                self._score_job_against_profile(job, profile, plan, config=self.config, history_prefs=history_prefs)
+            jobs.sort(key=lambda j: (j.category != "IT", -j.match_score))
+
+            # Hydrate full JDs for the top 12 candidates in parallel and re-score with complete JD text
+            to_hydrate = [j for j in jobs if needs_full_jd(j)][:12]
+            if to_hydrate and not self.last_was_cancelled:
+                total = len(to_hydrate)
+                say(f"Loading full JDs for {total} job(s) in parallel…")
+                with ThreadPoolExecutor(max_workers=min(4, total)) as pool:
+                    futures = {pool.submit(self.fetch_full_jd_if_needed, j): j for j in to_hydrate}
+                    for done, fut in enumerate(as_completed(futures), start=1):
+                        job = futures[fut]
+                        try:
+                            fut.result()
+                        except Exception as exc:
+                            self._logger.warning("Full JD hydration failed for %s: %s", job.job_id, exc)
+                        self._score_job_against_profile(
+                            job, profile, plan, config=self.config, history_prefs=history_prefs
+                        )
+                        say(f"Full JD {done}/{total}: {job.title[:30]} ({job.source})")
+
+            jobs.sort(key=lambda j: (j.category != "IT", -j.match_score))
+            return jobs[:limit]
+        finally:
+            self.http.set_cancel_event(None)
 
     def fetch_full_jd_if_needed(self, job: JobOpportunity) -> JobOpportunity:
         """On-demand full JD hydration via matching PortalAdapter(s) across all source links."""
-        if not needs_full_jd(job):
+        if not needs_full_jd(job) or self.http.is_cancelled():
             return job
         adapter_map = {a.name: a for a in self.adapters}
         candidates: list[PortalAdapter] = []
@@ -1982,11 +2047,16 @@ class WebJobSearchService:
                 candidates.append(adapter)
 
         for adapter in candidates:
+            if self.http.is_cancelled():
+                return job
             try:
                 if adapter.hydrate(job, self.http):
                     return job
             except Exception as exc:
                 self._logger.warning("Adapter %s failed to hydrate %s: %s", adapter.name, job.job_id, exc)
+        # Avoid double-hammering linkedin.com pages when the LinkedIn guest API already failed/429'd
+        if "linkedin.com" in (job.apply_url or "").lower():
+            return job
         try:
             _hydrate_generic_html(self.http, job)
         except Exception as exc:

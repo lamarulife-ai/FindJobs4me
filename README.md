@@ -7,7 +7,7 @@
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue?logo=python)](https://www.python.org/)
 [![Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-blue?logo=windows)](https://www.microsoft.com/windows)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-64%20passing-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-74%20passing-brightgreen)](tests/)
 [![Portals](https://img.shields.io/badge/Job%20Sources-16%20portals-orange)](#5-job-sources--portals)
 [![Homepage](https://img.shields.io/badge/Homepage-GitHub%20Pages-34D399)](https://lamarulife-ai.github.io/FindJobs4me/)
 
@@ -94,10 +94,13 @@ FindJobs4me runs **entirely on your machine**. Upload your resume once → it au
 - **CSV Export** for external tracking
 - **Delete All My Data** — one-click privacy wipe of all local SQLite data
 
-### 🎨 UI
-- Dark (Obsidian) and Light (Editorial White) WCAG AA+ themes
-- Portal Health Bar — live status of every adapter after each search
-- Needle 2 Trace Viewer — inspect every AI extraction operation
+### 🎨 Standalone Desktop Workstation
+- **Dark (Obsidian)** and **Light (Editorial White)** WCAG AA+ themes with native Windows taskbar/window icon and remembered window geometry
+- **In-App Settings (`Ctrl+,`)** — configure free API keys (Adzuna, Jooble), ATS company slugs, scoring weights, cache TTL, and open data/log folders without hand-editing `config.toml`
+- **Portal Health & Cache Modal** — inspect live adapter status, clear/compact the zlib-compressed HTTP cache, and cancel long searches cleanly
+- **Built-in Help & Shortcuts (`?`)** — quick keyboard shortcuts (`F5`, `Ctrl+F`, `Ctrl+O`, `Ctrl+,`, `Ctrl+Shift+V`) and 1-click user guide launcher
+- **Automatic Safety Indicators** — surfaces offline scam warning signs right on job cards and full JD views
+- **Needle 2 Trace Viewer** — inspect every AI extraction operation
 
 ---
 
@@ -140,8 +143,12 @@ python main.py
 
 ```powershell
 pip install pyinstaller
-.\build_exe.ps1
+.\build_exe.ps1              # Fast-starting folder build + automatic --check smoke test
+.\build_exe.ps1 -Zip         # Also creates dist\FindJobs4me-v1.2.0-win64.zip
+.\build_exe.ps1 -OneFile     # Single-file executable
 ```
+
+Frozen `.exe` builds automatically bundle the app icon, user guide, sample resume, and cached `libneedle.dll` (wired offline via `NEEDLE2_LIB_PATH`), store user data safely in `%APPDATA%\FindJobs4me` (or portable `data\` if a `portable.flag` file is placed next to the `.exe`), and log startup/runtime crashes cleanly.
 
 ---
 
@@ -271,23 +278,25 @@ FindJobs4me/
 │   ├── applicator.py          # Portal launcher + clipboard Apply Kit
 │   ├── logging_setup.py       # Rotating file + console logger
 │   └── ui/
-│       ├── app_window.py      # Main application window
+│       ├── app_window.py      # Main application window, shortcuts, lifecycle
 │       ├── sidebar.py         # Resume upload, filters, search controls
-│       ├── stage.py           # Job card grid, pagination, portal health bar
+│       ├── stage.py           # 2-row non-clipping filters, job feed, cancel & portal health
 │       ├── components.py      # JobCard, FullJDModal, TailorModal, PortalLinksModal
-│       ├── paste_job.py       # Check a Job modal: scam signs + resume fit
-│       └── theme.py           # Dark/Light WCAG AA+ colour tokens
+│       ├── paste_job.py       # Check a Job modal: scam signs, resume fit & save to queue
+│       ├── settings_modal.py  # In-app Settings, Portal Health & Help/About modals
+│       └── theme.py           # Dark/Light WCAG AA+ colour tokens & window icon helper
 │
-└── tests/                     # 64 pytest tests (offline MockTransport)
+└── tests/                     # 74 pytest tests (offline MockTransport)
     ├── conftest.py
     ├── test_adapters_and_cache.py
     ├── test_ats_adapters.py
     ├── test_audit_fixes.py
     ├── test_end_to_end.py
     ├── test_extraction_and_tailoring.py
-    ├── test_patch_v1_safety.py
     ├── test_paste_job.py
+    ├── test_patch_v1_safety.py
     ├── test_scoring_and_properties.py
+    ├── test_standalone_and_enhancements.py
     └── test_tracker_and_ui.py
 ```
 
@@ -299,7 +308,7 @@ FindJobs4me/
 # Lint (zero external calls, offline)
 ruff check main.py job_pilot tests
 
-# Test suite — all 64 tests run offline, no real HTTP calls
+# Test suite — all 74 tests run offline, no real HTTP calls
 pytest tests -v
 
 # Or quick pass/fail
@@ -363,6 +372,13 @@ Please keep PRs focused — one adapter, one fix, or one improvement per PR. All
 ---
 
 ## 11. Changelog
+
+### v1.2.0 — Standalone Workstation Upgrade & Reliability Hardening
+
+- **Standalone EXE & Runtime Polish** — frozen PyInstaller path resolution (safe `%APPDATA%\FindJobs4me` default + `portable.flag` mode), bundled `assets/findjobs4me.ico` Windows icon & AppUserModelID, auto-wired offline `NEEDLE2_LIB_PATH`, global crash handler logging to `job_pilot.log`, remembered window geometry, graceful shutdown, and `--check` / `--version` CLI flags in `main.py` and `build_exe.ps1`.
+- **In-App Settings, Portal Health & Help/About** — configure Adzuna/Jooble keys, ATS boards, scoring weights, and cache TTL live without restarting; inspect portal status & cache size; open `HOW_TO_USE.html`, data/logs folders, and tailored resumes in one click.
+- **UI Layout & Usability Fixes** — replaced the cramped single-row filter bar with a non-clipping 2-row filter/search bar (with Sort, contextual Applied History Stage filter, Clear, result counter, and Delete Saved Search); moved JobCard titles onto a full-width wrapped row so long titles never clip behind pills; added Cancel Search; restyled Check a Job with theme tokens, safety verdict badge, clipboard paste, and Save to Queue; surfaced offline scam warning signs directly on JobCards and FullJDModal.
+- **Storage, Cache & Adapter Reliability** — transparent zlib compression + incremental vacuum + 400-entry cap on `SQLiteHttpCache` (shrinking multi-MB caches by ~10× while reading legacy rows); SQLite WAL + `busy_timeout` + WAL checkpoint before privacy wipe; fixed Remotive/Himalayas/Adzuna health flags overwritten on failure; redacted Adzuna credentials from cache keys and logs; stopped LinkedIn 429 generic-HTML re-hammering; preserved cached jobs when offline or cancelled; filtered ATS language-selector boilerplate from JD briefs; allowed clearing application notes and follow-up dates.
 
 ### December 2026 — Audit fixes & safety hardening
 

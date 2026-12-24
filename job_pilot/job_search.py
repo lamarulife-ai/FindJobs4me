@@ -348,13 +348,32 @@ def classify_ats(url: str, source: str) -> str:
     return f"{source} Portal"
 
 
+_BOILERPLATE_PREFIXES = (
+    "cookie",
+    "equal opportunity",
+    "we are an equal opportunity",
+    "privacy",
+    "show more",
+    "show less",
+    "before you apply",
+    "select your language",
+    "skip to main",
+    "sign in",
+    "apply now",
+    "about the job",
+    "job description",
+    "click here to",
+    "join our talent",
+)
+
+
 def build_extractive_tldr(clean_jd: str, max_chars: int = 260) -> str:
-    """Create a crisp 2-sentence overview from the cleaned JD text."""
+    """Create a crisp 2-sentence overview from the cleaned JD text, skipping ATS boilerplate."""
     lines = [
         ln.lstrip("•-* ").strip()
         for ln in clean_jd.split("\n")
         if len(ln.strip()) >= 35
-        and not ln.strip().lower().startswith(("cookie", "equal opportunity", "privacy", "show more", "show less"))
+        and not ln.lstrip("•-* ").strip().lower().startswith(_BOILERPLATE_PREFIXES)
     ]
     if not lines:
         return clean_jd[:max_chars].strip()

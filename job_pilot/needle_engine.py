@@ -10,19 +10,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Callable
 
-# Silence telemetry network pings and HF symlink noise on Windows before importing needle
-os.environ.setdefault("NEEDLE_TELEMETRY", "0")
-os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
-
-try:
-    import needle
-except Exception as _exc:  # DLL / import failure must not crash app startup
-    needle = None  # type: ignore[assignment]
-    _NEEDLE_IMPORT_ERROR = f"{type(_exc).__name__}: {_exc}"
-else:
-    _NEEDLE_IMPORT_ERROR = ""
-
-from job_pilot.config import AppConfig, load_config
+from job_pilot.config import AppConfig, load_config, resolve_asset
 from job_pilot.job_search import detect_skills_in_text, normalize_skill_list
 from job_pilot.logging_setup import get_logger
 from job_pilot.models import (
@@ -41,6 +29,25 @@ from job_pilot.resume_parser import (
     extract_deterministic_anchors,
     extract_resume_text,
 )
+
+# Silence telemetry network pings and HF symlink noise on Windows before importing needle
+os.environ.setdefault("NEEDLE_TELEMETRY", "0")
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+
+if not os.environ.get("NEEDLE2_LIB_PATH"):
+    for _rel in ("needle/libneedle.dll", "libneedle.dll"):
+        _cand = resolve_asset(_rel)
+        if _cand.exists():
+            os.environ["NEEDLE2_LIB_PATH"] = str(_cand)
+            break
+
+try:
+    import needle
+except Exception as _exc:  # DLL / import failure must not crash app startup
+    needle = None  # type: ignore[assignment]
+    _NEEDLE_IMPORT_ERROR = f"{type(_exc).__name__}: {_exc}"
+else:
+    _NEEDLE_IMPORT_ERROR = ""
 
 
 class Needle2Engine:

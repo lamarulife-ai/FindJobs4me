@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import queue
+import re
+import shutil
 import threading
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog
 
 import customtkinter as ctk
 
+from job_pilot import __version__
 from job_pilot.applicator import ApprovedApplicationExecutor
-from job_pilot.config import AppConfig, load_config, save_config
+from job_pilot.config import AppConfig, load_config, resolve_asset, save_config
 from job_pilot.database import JobPilotDatabase
 from job_pilot.logging_setup import get_logger, setup_logging
 from job_pilot.models import CandidateProfile, JobOpportunity
@@ -35,6 +38,8 @@ from job_pilot.ui.components import (
     ReviewProfileModal,
     TailorResumeModal,
 )
+from job_pilot.ui.paste_job import PasteJobModal
+from job_pilot.ui.settings_modal import HelpAboutModal, PortalHealthModal, SettingsModal
 from job_pilot.ui.sidebar import build_sidebar
 from job_pilot.ui.stage import build_main_stage
 
@@ -49,10 +54,10 @@ class FindJobs4meApp(ctk.CTk):
         setup_logging(self.config)
         self._logger = get_logger("job_pilot.ui")
 
-        self.title("FindJobs4me — India & Worldwide Remote Job Finder")
-        self.geometry("1420x880")
-        self.minsize(1160, 720)
+        self.title(f"FindJobs4me v{__version__} — India & Worldwide Remote Job Finder")
+        self._apply_saved_geometry()
         self.configure(fg_color=T.BG_CANVAS)
+        T.apply_window_icon(self)
 
         # Core services
         self.db = JobPilotDatabase(config=self.config)
@@ -74,18 +79,26 @@ class FindJobs4meApp(ctk.CTk):
             self.profile.region_scope = SCOPE_ALL
 
         self._ui_queue: queue.Queue[tuple[str, object]] = queue.Queue()
+        self._cancel_search_event = threading.Event()
+        self._poll_after_id: str | None = None
+        self._closing = False
         self._search_days: int | None = None
         self._page_size: int = self.config.page_size
         self._visible_limit: int = self.config.page_size
         self._busy = False
         self._active_tab = "Job Queue"
 
-        # Keyboard shortcuts for Reload
+        # Keyboard shortcuts & graceful shutdown
         self.bind("<F5>", lambda _e: self._on_reload_jobs_clicked())
         self.bind("<Control-r>", lambda _e: self._on_reload_jobs_clicked())
+        self.bind("<Control-f>", self._on_focus_filter_shortcut)
+        self.bind("<Control-o>", lambda _e: self._on_upload_resume_clicked())
+        self.bind("<Control-comma>", lambda _e: self._on_settings_clicked())
+        self.bind("<Control-Shift-V>", lambda _e: PasteJobModal(self))
+        self.protocol("WM_DELETE_WINDOW", self._on_close)
 
         # Root layout: Left Sidebar (col 0) + Main Stage (col 1)
-        self.grid_columnconfigure(0, weight=0, minsize=320)
+        self.grid_columnconfigure(0, weight=0, minsize=300)
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
@@ -95,10 +108,96 @@ class FindJobs4meApp(ctk.CTk):
         self._populate_sidebar_from_profile()
         self._refresh_saved_searches_menu()
         self._refresh_main_view()
+        self._set_initial_status()
 
         # Start UI queue poller & background Needle 2 warmup
-        self.after(45, self._poll_queue)
+        self._poll_after_id = self.after(45, self._poll_queue)
         threading.Thread(target=self._warmup_worker, daemon=True).start()
+
+    def _apply_saved_geometry(self) -> None:
+        try:
+            scale = max(1.0, float(self._get_window_scaling()))
+        except Exception:
+            scale = 1.0
+        logical_sw = max(1024, int(self.winfo_screenwidth() / scale))
+        logical_sh = max(640, int(self.winfo_screenheight() / scale))
+        min_w = min(1040, max(920, logical_sw - 40))
+        min_h = min(620, max(540, logical_sh - 80))
+        self.minsize(min_w, min_h)
+
+        max_w = max(min_w, logical_sw - 32)
+        max_h = max(min_h, logical_sh - 76)
+        geom = (self.config.window_geometry or "").strip()
+        m = re.fullmatch(r"(\d{3,4})x(\d{3,4})(?:([+-]\d+)([+-]\d+))?", geom)
+        if m:
+            w = max(min_w, min(int(m.group(1)), max_w))
+            h = max(min_h, min(int(m.group(2)), max_h))
+            if m.group(3) and m.group(4):
+                x = max(0, min(int(m.group(3)), max(0, logical_sw - 220)))
+                y = max(0, min(int(m.group(4)), max(0, logical_sh - 160)))
+                self.geometry(f"{w}x{h}+{x}+{y}")
+                return
+            self.geometry(f"{w}x{h}")
+            return
+        w = min(1360, max_w)
+        h = min(840, max_h)
+        x = max(8, (logical_sw - w) // 2)
+        y = max(8, (logical_sh - h - 48) // 2)
+        self.geometry(f"{w}x{h}+{x}+{y}")
+
+    def _set_initial_status(self) -> None:
+        counts = self.db.get_counts()
+        queued = counts.get("queued", 0)
+        tracked = counts.get("tracked", 0)
+        if queued or tracked:
+            self.status_lbl.configure(
+                text=f"Ready — {queued} queued · {tracked} tracked · Press F5 to refresh, Ctrl+F to filter, Ctrl+, for Settings."
+            )
+        self._update_health_button()
+
+    def _on_focus_filter_shortcut(self, _event=None) -> str:
+        self.filter_entry.focus_set()
+        self.filter_entry.select_range(0, "end")
+        return "break"
+
+    def report_callback_exception(self, exc, val, tb) -> None:  # type: ignore[override]
+        self._logger.exception("Unhandled UI callback error", exc_info=(exc, val, tb))
+        try:
+            messagebox.showerror(
+                "FindJobs4me — Unexpected Error",
+                f"An unexpected error occurred:\n{val}\n\nDetails were written to:\n{self.config.logs_dir() / 'job_pilot.log'}",
+                parent=self,
+            )
+        except Exception:
+            pass
+
+    def _on_close(self) -> None:
+        if self._closing:
+            return
+        self._closing = True
+        self._cancel_search_event.set()
+        if self._poll_after_id is not None:
+            try:
+                self.after_cancel(self._poll_after_id)
+            except Exception:
+                pass
+            self._poll_after_id = None
+        try:
+            self._sync_profile_from_sidebar()
+        except Exception:
+            pass
+        try:
+            geom = self.geometry()
+            if geom and re.match(r"^\d+x\d+", geom):
+                self.config.window_geometry = geom
+                save_config(self.config)
+        except Exception:
+            pass
+        try:
+            self.search_service.close()
+        except Exception:
+            pass
+        self.destroy()
 
     def _purge_non_india_queued_jobs(self) -> None:
         existing = self.db.list_jobs("queued")
@@ -277,6 +376,7 @@ class FindJobs4meApp(ctk.CTk):
         preset = self._saved_searches.get(selection)
         if not preset:
             return
+        self._last_saved_search_name = preset.name
         self._set_entry(self.role_entry, preset.role_query)
         if preset.region_scope in INDIA_REGION_SCOPES:
             self.location_filter_menu.set(preset.region_scope)
@@ -285,6 +385,106 @@ class FindJobs4meApp(ctk.CTk):
         self.job_type_menu.set(preset.job_type)
         self.saved_search_menu.set("Saved Searches…")
         self._on_reload_jobs_clicked(bypass_cache=False)
+
+    def _on_delete_saved_search_clicked(self) -> None:
+        if not self._saved_searches:
+            self.status_lbl.configure(text="No saved searches to delete.")
+            return
+        names = list(self._saved_searches.keys())
+        default_name = getattr(self, "_last_saved_search_name", "")
+        if default_name not in self._saved_searches:
+            default_name = names[0]
+        choice = simpledialog.askstring(
+            "Delete Saved Search",
+            "Enter saved search name to delete:\n" + ", ".join(names),
+            initialvalue=default_name,
+            parent=self,
+        )
+        if not choice:
+            return
+        preset = self._saved_searches.get(choice.strip())
+        if not preset:
+            messagebox.showinfo("Not Found", f"No saved search named '{choice}'.", parent=self)
+            return
+        self.db.delete_saved_search(preset.search_id)
+        self._refresh_saved_searches_menu()
+        self.status_lbl.configure(text=f"Deleted saved search '{preset.name}'.")
+
+    def _on_clear_filters_clicked(self) -> None:
+        self.filter_entry.delete(0, "end")
+        self.date_filter_menu.set("Any time")
+        self.min_score_menu.set("All Matches")
+        self.job_type_menu.set("IT first, then Non-IT")
+        self.sort_menu.set("Best Match")
+        self.stage_filter_menu.set("All Stages")
+        self._reset_and_refresh()
+        self.status_lbl.configure(text="Filters reset.")
+
+    def _on_settings_clicked(self) -> None:
+        SettingsModal(
+            self,
+            config=self.config,
+            cache_stats_fn=self.search_service.cache.stats,
+            on_clear_cache=self._clear_http_cache,
+            on_save=self._apply_updated_config,
+        )
+
+    def _clear_http_cache(self) -> None:
+        self.search_service.cache.clear()
+        self.status_lbl.configure(text="HTTP response cache cleared and compacted.")
+
+    def _apply_updated_config(self, updated: AppConfig) -> None:
+        theme_changed = updated.theme != self.config.theme
+        self.config = updated
+        self._page_size = updated.page_size
+        self._visible_limit = updated.page_size
+        self.profile.home_state = updated.home_state
+        self.copy_kit_var.set(bool(updated.copy_apply_kit))
+        self.home_state_menu.set(updated.home_state)
+        self.db.save_profile(self.profile)
+        try:
+            save_config(self.config)
+        except Exception:
+            pass
+        if theme_changed:
+            ctk.set_appearance_mode("light" if updated.theme == "light" else "dark")
+            self.theme_selector.set("White" if updated.theme == "light" else "Dark")
+            self._style_segmented_widget(self.theme_selector)
+            self._style_segmented_text()
+        self.search_service.update_config(self.config)
+        queued = self.db.list_jobs("queued")
+        if queued:
+            history_prefs = self.db.get_history_skill_preferences()
+            for j in queued:
+                score_job(j, self.profile, config=self.config, history_prefs=history_prefs)
+            self.db.upsert_jobs(queued)
+        self._update_health_button()
+        self._refresh_main_view()
+        self.status_lbl.configure(
+            text=f"Settings saved — {len(self.search_service.adapters)} active portal adapter(s), scores refreshed."
+        )
+
+    def _on_portal_health_clicked(self) -> None:
+        PortalHealthModal(
+            self,
+            search_service=self.search_service,
+            on_clear_cache=self._clear_http_cache,
+            on_open_settings=self._on_settings_clicked,
+        )
+
+    def _on_help_clicked(self) -> None:
+        HelpAboutModal(self, config=self.config, engine_status=self.needle.engine_status)
+
+    def _update_health_button(self) -> None:
+        health = self.search_service.last_portal_health
+        if not health:
+            n = len(self.search_service.adapters)
+            self.health_btn.configure(text=f"Portals: {n} Ready", text_color=T.TEXT_SECONDARY)
+            return
+        ok = sum(1 for is_ok, _ in health.values() if is_ok)
+        total = len(health)
+        color = T.BADGE_HIGH_FG if ok == total else (T.BADGE_MID_FG if ok > 0 else T.BADGE_SKIPPED_FG)
+        self.health_btn.configure(text=f"Portals: {ok}/{total} OK", text_color=color)
 
     def _on_tab_changed(self, tab_name: str) -> None:
         self._active_tab = tab_name
@@ -330,7 +530,16 @@ class FindJobs4meApp(ctk.CTk):
         for child in self.feed_scroll.winfo_children():
             child.destroy()
 
+        # Show contextual Stage filter only on Applied History tab
+        if self._active_tab == "Applied History":
+            if not self.stage_filter_wrap.winfo_ismapped():
+                self.stage_filter_wrap.pack(side="left")
+        else:
+            if self.stage_filter_wrap.winfo_ismapped():
+                self.stage_filter_wrap.pack_forget()
+
         if self._active_tab == "Needle 2 Trace":
+            self.results_count_lbl.configure(text=f"{len(self.needle.traces)} trace(s)")
             self._render_trace_view()
             return
 
@@ -348,6 +557,8 @@ class FindJobs4meApp(ctk.CTk):
         min_score = 70 if "70%" in min_choice else (50 if "50%" in min_choice else 0)
         max_days = DATE_FILTERS.get(self.date_filter_menu.get())
         type_choice = self.job_type_menu.get()
+        stage_choice = self.stage_filter_menu.get().strip().lower()
+        sort_choice = self.sort_menu.get()
 
         worldwide_remote = bool(self.worldwide_remote_var.get())
         filtered: list[JobOpportunity] = []
@@ -362,30 +573,43 @@ class FindJobs4meApp(ctk.CTk):
                     continue
                 if not is_within_days(j.published_at, max_days):
                     continue
+            elif target_status == "tracked" and stage_choice != "all stages":
+                if j.status.lower() != stage_choice:
+                    continue
             if type_choice == "IT only" and j.category != "IT":
                 continue
             if type_choice == "Non-IT only" and j.category == "IT":
                 continue
             if kw:
                 hay = (
-                    f"{j.title} {j.company} {j.location} {j.source} {j.status} "
+                    f"{j.title} {j.company} {j.location} {j.source} {j.status} {j.notes} "
                     f"{' '.join(j.matched_skills)} {' '.join(j.tags)}"
                 ).lower()
                 if kw not in hay:
                     continue
             filtered.append(j)
 
-        if target_status == "queued":
+        if sort_choice == "Newest First":
+            filtered.sort(key=lambda j: (j.published_at or "", j.match_score), reverse=True)
+        elif sort_choice == "Company A-Z":
+            filtered.sort(key=lambda j: ((j.company or "").lower(), -j.match_score))
+        elif target_status == "queued":
             if type_choice == "Non-IT only":
                 filtered.sort(key=lambda j: -j.match_score)
             else:
                 filtered.sort(key=lambda j: (j.category != "IT", -j.match_score))
 
         if not filtered:
+            self.results_count_lbl.configure(text="0 jobs")
             self._render_empty_state(target_status, selected_scope)
             return
 
         visible_jobs = filtered[: self._visible_limit]
+        if len(filtered) > len(visible_jobs):
+            self.results_count_lbl.configure(text=f"Showing {len(visible_jobs)} of {len(filtered)}")
+        else:
+            self.results_count_lbl.configure(text=f"{len(filtered)} job{'s' if len(filtered) != 1 else ''}")
+
         for row_idx, job in enumerate(visible_jobs):
             card = JobCard(
                 self.feed_scroll,
@@ -524,7 +748,7 @@ class FindJobs4meApp(ctk.CTk):
     # User Actions & Background Workers
     # =========================================================================
 
-    def _set_busy(self, busy: bool, message: str = "") -> None:
+    def _set_busy(self, busy: bool, message: str = "", cancellable: bool = False) -> None:
         self._busy = busy
         state = "disabled" if busy else "normal"
         self.upload_btn.configure(state=state)
@@ -534,11 +758,23 @@ class FindJobs4meApp(ctk.CTk):
 
         if busy:
             self.progress_lbl.configure(text=message or "Processing with Needle 2…")
+            self.cancel_search_btn.configure(
+                state="normal" if cancellable else "disabled",
+                text="Cancel",
+            )
             self.progress_frame.grid(row=2, column=0, sticky="ew", padx=26, pady=(10, 0))
             self.progress_bar.start()
         else:
             self.progress_bar.stop()
             self.progress_frame.grid_forget()
+
+    def _on_cancel_search_clicked(self) -> None:
+        if not self._busy:
+            return
+        self._cancel_search_event.set()
+        self.cancel_search_btn.configure(state="disabled", text="Stopping…")
+        self.progress_lbl.configure(text="Cancelling search… finishing active requests.")
+        self.status_lbl.configure(text="Cancelling search…")
 
     def _on_upload_resume_clicked(self) -> None:
         if self._busy:
@@ -560,12 +796,18 @@ class FindJobs4meApp(ctk.CTk):
         if self._busy:
             return
         try:
-            from sample_data.generate_sample_resume import create_sample_resume
+            target = self.config.data_dir() / "sample_resume_alex_rivera.pdf"
+            bundled = resolve_asset("sample_data/sample_resume_alex_rivera.pdf")
+            if bundled.exists():
+                shutil.copy2(bundled, target)
+                sample_pdf = target
+            else:
+                from sample_data.generate_sample_resume import create_sample_resume
 
-            sample_pdf = create_sample_resume()
+                sample_pdf = create_sample_resume(output_path=target)
             self._start_resume_extract_only(sample_pdf)
         except Exception as exc:
-            messagebox.showerror("Sample Resume Error", f"Could not generate sample resume:\n{exc}")
+            messagebox.showerror("Sample Resume Error", f"Could not load sample resume:\n{exc}")
 
     def _start_resume_extract_only(self, resume_path: Path) -> None:
         """Step 1 of human-in-the-loop upload: parse resume, then pop up ReviewProfileModal before searching."""
@@ -620,7 +862,8 @@ class FindJobs4meApp(ctk.CTk):
             return
         mode_txt = "live refresh" if bypass_cache else "cached/live"
         scope_label = "Worldwide Remote" if prof.worldwide_remote else prof.region_scope
-        self._set_busy(True, f"Searching portals [{scope_label}] ({mode_txt})…")
+        self._cancel_search_event.clear()
+        self._set_busy(True, f"Searching portals [{scope_label}] ({mode_txt})…", cancellable=True)
         threading.Thread(
             target=self._search_only_worker,
             args=(prof, bypass_cache),
@@ -653,14 +896,34 @@ class FindJobs4meApp(ctk.CTk):
                 progress_cb=report,
                 bypass_cache=bypass_cache,
                 history_prefs=history_prefs,
+                cancel_event=self._cancel_search_event,
             )
+            scope_label = "Worldwide Remote" if prof.worldwide_remote else prof.region_scope
+            if self.search_service.last_was_cancelled:
+                if jobs:
+                    self.db.mark_existing_jobs_seen()
+                    self.db.upsert_jobs(jobs)
+                self._ui_queue.put(
+                    ("pipeline_done", f"Search cancelled — kept existing queue ({len(jobs)} partial result(s)).")
+                )
+                return
+
+            # Offline safety: never wipe cached queue if every portal failed with 0 results
+            if not jobs and not self.search_service.last_had_healthy_portal:
+                self._ui_queue.put(
+                    (
+                        "pipeline_done",
+                        f"Offline or all portals unreachable [{scope_label}] — kept your existing cached jobs.",
+                    )
+                )
+                return
+
             self.db.mark_existing_jobs_seen()
             self.db.clear_queued_jobs()
             if jobs:
                 self.needle.enrich_jobs_with_jd_briefs(jobs, max_enrich=6, progress_cb=report)
                 self.db.upsert_jobs(jobs)
 
-            scope_label = "Worldwide Remote" if prof.worldwide_remote else prof.region_scope
             self._ui_queue.put(("pipeline_done", self._summary(jobs, scope_label)))
         except Exception as exc:
             self._logger.exception("Job reload failed")
@@ -700,6 +963,7 @@ class FindJobs4meApp(ctk.CTk):
                     self.tab_selector.set("Job Queue")
                     self._active_tab = "Job Queue"
                     self._style_segmented_text()
+                    self._update_health_button()
                     self._refresh_main_view()
                     self.status_lbl.configure(text=str(payload))
                 elif kind == "full_jd_ready":
@@ -727,7 +991,8 @@ class FindJobs4meApp(ctk.CTk):
                     messagebox.showerror("FindJobs4me", str(payload))
         except queue.Empty:
             pass
-        self.after(45, self._poll_queue)
+        if not self._closing:
+            self._poll_after_id = self.after(45, self._poll_queue)
 
     # =========================================================================
     # Job Card Callbacks
@@ -810,6 +1075,8 @@ class FindJobs4meApp(ctk.CTk):
             new_status,  # type: ignore[arg-type]
             notes=notes,
             follow_up_date=follow_up_date,
+            clear_notes=(notes == ""),
+            clear_follow_up=(follow_up_date == ""),
         )
         self._refresh_main_view()
         fu_note = f" | Follow-up: {follow_up_date}" if follow_up_date else ""

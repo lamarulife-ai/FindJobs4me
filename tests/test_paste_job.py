@@ -1,5 +1,3 @@
-import customtkinter as ctk
-
 from job_pilot.models import CandidateProfile
 from job_pilot.scam_check import check_posting
 from job_pilot.ui.paste_job import PasteJobModal, analyze
@@ -18,12 +16,9 @@ def test_analyze_with_and_without_resume():
     assert analyze(text, CandidateProfile())[1] is None
 
 
-def test_window_runs():
-    app = ctk.CTk()
-    app.config = None
-    app._sync_profile_from_sidebar = lambda: CandidateProfile()
-    modal = PasteJobModal(app)
+def test_window_runs(ctk_app):
+    modal = PasteJobModal(ctk_app)
     modal.input.insert("1.0", "Tester\nPay Rs 500 deposit")
     modal.run_check()
     assert "pay money" in modal.output.get("1.0", "end")
-    app.destroy()
+    modal.destroy()

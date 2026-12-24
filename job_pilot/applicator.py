@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 import webbrowser
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,6 +35,24 @@ def safe_open_url(url: str) -> bool:
         return False
     try:
         return bool(webbrowser.open(url.strip()))
+    except Exception:
+        return False
+
+
+def open_path_in_os(path: str | Path) -> bool:
+    """Open an existing local file or directory with the OS default handler."""
+    target = Path(path)
+    if not target.exists():
+        return False
+    try:
+        if sys.platform == "win32":
+            os.startfile(str(target))  # type: ignore[attr-defined]
+            return True
+        if sys.platform == "darwin":
+            subprocess.Popen(["open", str(target)])
+            return True
+        subprocess.Popen(["xdg-open", str(target)])
+        return True
     except Exception:
         return False
 

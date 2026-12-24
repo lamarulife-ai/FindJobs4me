@@ -54,7 +54,7 @@ def build_sidebar(app) -> None:
     """Build the fixed left sidebar onto the given app window instance."""
     app.sidebar = ctk.CTkFrame(
         app,
-        width=320,
+        width=300,
         fg_color=T.BG_SIDEBAR,
         corner_radius=0,
         border_width=1,

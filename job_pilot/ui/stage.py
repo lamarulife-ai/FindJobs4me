@@ -1,4 +1,4 @@
-"""Main stage (top bar, filters, feed, status bar) construction for the FindJobs4me window."""
+"""Main stage (top bar, non-clipping 2-row filters, feed, progress + cancel, status + portal health) for FindJobs4me."""
 
 from __future__ import annotations
 
@@ -8,6 +8,16 @@ from job_pilot.regions import INDIA_REGION_SCOPES
 from job_pilot.relevance import DATE_FILTERS
 from job_pilot.ui import theme as T
 
+SORT_OPTIONS: list[str] = ["Best Match", "Newest First", "Company A-Z"]
+STAGE_FILTER_OPTIONS: list[str] = [
+    "All Stages",
+    "Applied",
+    "Interviewing",
+    "Offer",
+    "Rejected",
+    "Withdrawn",
+]
+
 
 def build_main_stage(app) -> None:
     """Build the right-hand main stage onto the given app window instance."""
@@ -16,7 +26,7 @@ def build_main_stage(app) -> None:
     app.stage.grid_columnconfigure(0, weight=1)
     app.stage.grid_rowconfigure(3, weight=1)
 
-    # --- Row 0: Clean 2-Band Header (Band 1: Tabs + Worldwide Remote + Reload | Band 2: Filters) ---
+    # --- Row 0: Clean 2-Band Header (Band 1: Tabs + Primary Actions | Band 2: 2-Row Filter Bar) ---
     topbar = ctk.CTkFrame(
         app.stage,
         fg_color=T.BG_SIDEBAR,
@@ -40,8 +50,8 @@ def build_main_stage(app) -> None:
         unselected_color=T.BG_SUBTLE_PILL,
         unselected_hover_color=T.BTN_SECONDARY_HOVER,
         text_color=T.TEXT_PRIMARY,
-        font=ctk.CTkFont(T.FONT_UI, 12, "bold"),
-        height=34,
+        font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
+        height=30,
         command=app._on_tab_changed,
     )
     app.tab_selector.set("Job Queue")
@@ -60,55 +70,73 @@ def build_main_stage(app) -> None:
         fg_color=T.CTA_PRIMARY_BG,
         checkmark_color=T.CTA_PRIMARY_TEXT,
         border_color=T.BORDER_STRONG,
-        font=ctk.CTkFont(T.FONT_UI, 12, "bold"),
+        checkbox_width=18,
+        checkbox_height=18,
+        font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
         command=app._on_worldwide_remote_toggled,
     )
-    app.worldwide_remote_chk.pack(side="left", padx=(0, 12))
+    app.worldwide_remote_chk.pack(side="left", padx=(0, 8))
 
     app.reload_btn = ctk.CTkButton(
         action_wrap,
         text="Reload Jobs",
-        width=112,
-        height=34,
+        width=90,
+        height=30,
         corner_radius=T.RADIUS_MD,
         fg_color=T.CTA_PRIMARY_BG,
         hover_color=T.CTA_PRIMARY_HOVER,
         text_color=T.CTA_PRIMARY_TEXT,
-        font=ctk.CTkFont(T.FONT_UI, 12, "bold"),
+        font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
         command=lambda: app._on_reload_jobs_clicked(bypass_cache=True),
     )
-    app.reload_btn.pack(side="left", padx=(0, 8))
+    app.reload_btn.pack(side="left", padx=(0, 5))
 
     app.portals_btn = ctk.CTkButton(
         action_wrap,
         text="More Portals",
-        width=106,
-        height=34,
+        width=86,
+        height=30,
         corner_radius=T.RADIUS_MD,
         fg_color=T.BTN_SECONDARY_BG,
         hover_color=T.BTN_SECONDARY_HOVER,
         border_width=1,
         border_color=T.BTN_SECONDARY_BORDER,
         text_color=T.TEXT_PRIMARY,
-        font=ctk.CTkFont(T.FONT_UI, 12, "bold"),
+        font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
         command=app._on_more_portals_clicked,
     )
-    app.portals_btn.pack(side="left")
+    app.portals_btn.pack(side="left", padx=(0, 5))
+
+    app.settings_btn = ctk.CTkButton(
+        action_wrap,
+        text="Settings",
+        width=66,
+        height=30,
+        corner_radius=T.RADIUS_MD,
+        fg_color=T.BTN_SECONDARY_BG,
+        hover_color=T.BTN_SECONDARY_HOVER,
+        border_width=1,
+        border_color=T.BTN_SECONDARY_BORDER,
+        text_color=T.TEXT_SECONDARY,
+        font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
+        command=app._on_settings_clicked,
+    )
+    app.settings_btn.pack(side="left")
 
     # Subtle hairline divider between Band 1 and Band 2
     ctk.CTkFrame(topbar, height=1, fg_color=T.BORDER_SUBTLE).grid(row=1, column=0, sticky="ew", padx=18)
 
-    # Band 2: Clean non-clipping Filter Bar with expanding search entry
-    filter_wrap = ctk.CTkFrame(topbar, fg_color="transparent")
-    filter_wrap.grid(row=2, column=0, padx=18, pady=(8, 12), sticky="ew")
-    filter_wrap.grid_columnconfigure(8, weight=1)
+    # Band 2: Clean 2-Row Non-Clipping Filter Bar
+    filter_container = ctk.CTkFrame(topbar, fg_color="transparent")
+    filter_container.grid(row=2, column=0, padx=18, pady=(8, 10), sticky="ew")
+    filter_container.grid_columnconfigure(0, weight=1)
 
-    def _menu(values, width, command, initial):
+    def _menu(parent, values, width, command, initial):
         m = ctk.CTkOptionMenu(
-            filter_wrap,
+            parent,
             values=values,
             width=width,
-            height=32,
+            height=30,
             fg_color=T.BTN_SECONDARY_BG,
             button_color=T.BTN_SECONDARY_BORDER,
             button_hover_color=T.BORDER_STRONG,
@@ -122,54 +150,119 @@ def build_main_stage(app) -> None:
         m.set(initial)
         return m
 
-    def _label(text):
+    def _label(parent, text):
         return ctk.CTkLabel(
-            filter_wrap, text=text, text_color=T.TEXT_MUTED, font=ctk.CTkFont(T.FONT_UI, 11, "bold")
+            parent, text=text, text_color=T.TEXT_MUTED, font=ctk.CTkFont(T.FONT_UI, 11, "bold")
         )
 
-    _label("Location").grid(row=0, column=0, padx=(0, 5), sticky="w")
+    # Row 2A: Dropdown filters (Location, Posted, Type, Match, Sort, contextual Stage)
+    row_a = ctk.CTkFrame(filter_container, fg_color="transparent")
+    row_a.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+
+    _label(row_a, "Location").pack(side="left", padx=(0, 4))
     app.location_filter_menu = _menu(
-        INDIA_REGION_SCOPES, 152, app._on_location_scope_changed, app.profile.region_scope
+        row_a, INDIA_REGION_SCOPES, 122, app._on_location_scope_changed, app.profile.region_scope
     )
-    app.location_filter_menu.grid(row=0, column=1, padx=(0, 10), sticky="w")
+    app.location_filter_menu.pack(side="left", padx=(0, 6))
 
-    _label("Posted").grid(row=0, column=2, padx=(0, 5), sticky="w")
+    _label(row_a, "Posted").pack(side="left", padx=(0, 4))
     app.date_filter_menu = _menu(
-        list(DATE_FILTERS.keys()), 138, lambda _v: app._reset_and_refresh(), "Any time"
+        row_a, list(DATE_FILTERS.keys()), 116, lambda _v: app._reset_and_refresh(), "Any time"
     )
-    app.date_filter_menu.grid(row=0, column=3, padx=(0, 10), sticky="w")
+    app.date_filter_menu.pack(side="left", padx=(0, 6))
 
-    _label("Type").grid(row=0, column=4, padx=(0, 5), sticky="w")
+    _label(row_a, "Type").pack(side="left", padx=(0, 4))
     app.job_type_menu = _menu(
+        row_a,
         ["IT first, then Non-IT", "IT only", "Non-IT only"],
-        142,
+        128,
         lambda _v: app._reset_and_refresh(),
         "IT first, then Non-IT",
     )
-    app.job_type_menu.grid(row=0, column=5, padx=(0, 10), sticky="w")
+    app.job_type_menu.pack(side="left", padx=(0, 6))
 
     app.min_score_menu = _menu(
-        ["All Matches", "50%+ Match", "70%+ Match"], 108, lambda _v: app._reset_and_refresh(), "All Matches"
+        row_a,
+        ["All Matches", "50%+ Match", "70%+ Match"],
+        92,
+        lambda _v: app._reset_and_refresh(),
+        "All Matches",
     )
-    app.min_score_menu.grid(row=0, column=6, padx=(0, 10), sticky="w")
+    app.min_score_menu.pack(side="left", padx=(0, 6))
+
+    _label(row_a, "Sort").pack(side="left", padx=(0, 4))
+    app.sort_menu = _menu(
+        row_a,
+        SORT_OPTIONS,
+        100,
+        lambda _v: app._reset_and_refresh(),
+        "Best Match",
+    )
+    app.sort_menu.pack(side="left", padx=(0, 6))
+
+    # Contextual stage filter (packed only on Applied History tab)
+    app.stage_filter_wrap = ctk.CTkFrame(row_a, fg_color="transparent")
+    _label(app.stage_filter_wrap, "Stage").pack(side="left", padx=(0, 4))
+    app.stage_filter_menu = _menu(
+        app.stage_filter_wrap,
+        STAGE_FILTER_OPTIONS,
+        98,
+        lambda _v: app._reset_and_refresh(),
+        "All Stages",
+    )
+    app.stage_filter_menu.pack(side="left")
+
+    # Row 2B: Expanding Search Box + Clear + Count Pill + Saved Searches (never clips!)
+    row_b = ctk.CTkFrame(filter_container, fg_color="transparent")
+    row_b.grid(row=1, column=0, sticky="ew")
+    row_b.grid_columnconfigure(0, weight=1)
 
     app.filter_entry = ctk.CTkEntry(
-        filter_wrap,
-        height=32,
-        placeholder_text="Filter city, skill, title, company…",
+        row_b,
+        width=160,
+        height=30,
+        placeholder_text="Filter by title, company, city, skill, portal… (Ctrl+F)",
         fg_color=T.BG_INPUT,
         border_color=T.BORDER_DEFAULT,
         text_color=T.TEXT_PRIMARY,
         font=ctk.CTkFont(T.FONT_UI, 12),
     )
-    app.filter_entry.grid(row=0, column=8, sticky="ew", padx=(0, 10))
+    app.filter_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
     app.filter_entry.bind("<KeyRelease>", lambda _e: app._reset_and_refresh())
 
+    app.clear_filter_btn = ctk.CTkButton(
+        row_b,
+        text="Clear",
+        width=48,
+        height=30,
+        corner_radius=T.RADIUS_SM,
+        fg_color=T.BTN_GHOST_BG,
+        hover_color=T.BTN_SECONDARY_HOVER,
+        border_width=1,
+        border_color=T.BORDER_SUBTLE,
+        text_color=T.TEXT_MUTED,
+        font=ctk.CTkFont(T.FONT_UI, 11),
+        command=app._on_clear_filters_clicked,
+    )
+    app.clear_filter_btn.grid(row=0, column=1, padx=(0, 8))
+
+    app.results_count_lbl = ctk.CTkLabel(
+        row_b,
+        text="",
+        fg_color=T.BG_SUBTLE_PILL,
+        text_color=T.TEXT_SECONDARY,
+        corner_radius=T.RADIUS_SM,
+        font=ctk.CTkFont(T.FONT_MONO, 11),
+        padx=8,
+        pady=4,
+    )
+    app.results_count_lbl.grid(row=0, column=2, padx=(0, 8))
+
     app.saved_search_menu = ctk.CTkOptionMenu(
-        filter_wrap,
+        row_b,
         values=["Saved Searches…"],
-        width=136,
-        height=32,
+        width=128,
+        height=30,
         fg_color=T.BG_INPUT,
         button_color=T.BTN_SECONDARY_BORDER,
         dropdown_fg_color=T.BG_SURFACE,
@@ -179,13 +272,13 @@ def build_main_stage(app) -> None:
         font=ctk.CTkFont(T.FONT_UI, 11),
         command=app._on_apply_saved_search,
     )
-    app.saved_search_menu.grid(row=0, column=9, padx=(0, 6), sticky="e")
+    app.saved_search_menu.grid(row=0, column=3, padx=(0, 6), sticky="e")
 
     ctk.CTkButton(
-        filter_wrap,
+        row_b,
         text="Save",
-        width=58,
-        height=32,
+        width=46,
+        height=30,
         corner_radius=T.RADIUS_SM,
         fg_color=T.BTN_GHOST_BG,
         hover_color=T.BTN_SECONDARY_HOVER,
@@ -194,7 +287,23 @@ def build_main_stage(app) -> None:
         text_color=T.TEXT_SECONDARY,
         font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
         command=app._on_save_search_clicked,
-    ).grid(row=0, column=10, sticky="e")
+    ).grid(row=0, column=4, padx=(0, 4), sticky="e")
+
+    app.delete_saved_btn = ctk.CTkButton(
+        row_b,
+        text="×",
+        width=28,
+        height=30,
+        corner_radius=T.RADIUS_SM,
+        fg_color=T.BTN_GHOST_BG,
+        hover_color=T.BTN_GHOST_HOVER,
+        border_width=1,
+        border_color=T.BTN_SECONDARY_BORDER,
+        text_color=T.TEXT_MUTED,
+        font=ctk.CTkFont(T.FONT_UI, 13, "bold"),
+        command=app._on_delete_saved_search_clicked,
+    )
+    app.delete_saved_btn.grid(row=0, column=5, sticky="e")
 
     # --- Row 1: Due Follow-Up Reminder Banner (Hidden unless reminders due) ---
     app.followup_banner = ctk.CTkFrame(
@@ -224,7 +333,7 @@ def build_main_stage(app) -> None:
         command=lambda: app._switch_tab("Applied History"),
     ).pack(side="right", padx=12, pady=6)
 
-    # --- Row 2: Dynamic Progress Banner (Hidden when idle) ---
+    # --- Row 2: Dynamic Progress Banner with Cancel Button (Hidden when idle) ---
     app.progress_frame = ctk.CTkFrame(
         app.stage,
         fg_color=T.BG_SURFACE,
@@ -234,14 +343,34 @@ def build_main_stage(app) -> None:
     )
     app.progress_frame.grid_columnconfigure(0, weight=1)
 
+    prog_top = ctk.CTkFrame(app.progress_frame, fg_color="transparent")
+    prog_top.grid(row=0, column=0, sticky="ew", padx=16, pady=(8, 4))
+    prog_top.grid_columnconfigure(0, weight=1)
+
     app.progress_lbl = ctk.CTkLabel(
-        app.progress_frame,
+        prog_top,
         text="Working…",
         text_color=T.TEXT_PRIMARY,
         font=ctk.CTkFont(T.FONT_UI, 12, "bold"),
         anchor="w",
     )
-    app.progress_lbl.grid(row=0, column=0, sticky="ew", padx=16, pady=(10, 4))
+    app.progress_lbl.grid(row=0, column=0, sticky="ew")
+
+    app.cancel_search_btn = ctk.CTkButton(
+        prog_top,
+        text="Cancel",
+        width=72,
+        height=26,
+        corner_radius=6,
+        fg_color=T.BTN_GHOST_BG,
+        hover_color=T.BADGE_SKIPPED_BG,
+        border_width=1,
+        border_color=T.BORDER_DEFAULT,
+        text_color=T.BADGE_SKIPPED_FG,
+        font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
+        command=app._on_cancel_search_clicked,
+    )
+    app.cancel_search_btn.grid(row=0, column=1, padx=(10, 0), sticky="e")
 
     app.progress_bar = ctk.CTkProgressBar(
         app.progress_frame,
@@ -261,10 +390,10 @@ def build_main_stage(app) -> None:
     app.feed_scroll.grid(row=3, column=0, sticky="nsew", padx=16, pady=10)
     app.feed_scroll.grid_columnconfigure(0, weight=1)
 
-    # --- Row 4: Bottom Status & Portal Health Bar ---
+    # --- Row 4: Bottom Status & Clickable Portal Health Bar ---
     status_bar = ctk.CTkFrame(
         app.stage,
-        height=34,
+        height=36,
         fg_color=T.BG_SIDEBAR,
         corner_radius=0,
         border_width=1,
@@ -283,4 +412,36 @@ def build_main_stage(app) -> None:
         font=ctk.CTkFont(T.FONT_UI, 12),
         anchor="w",
     )
-    app.status_lbl.grid(row=0, column=0, sticky="ew", padx=20, pady=6)
+    app.status_lbl.grid(row=0, column=0, sticky="ew", padx=(18, 10), pady=6)
+
+    app.health_btn = ctk.CTkButton(
+        status_bar,
+        text="Portal Health",
+        width=126,
+        height=24,
+        corner_radius=6,
+        fg_color=T.BG_SUBTLE_PILL,
+        hover_color=T.BTN_SECONDARY_HOVER,
+        border_width=1,
+        border_color=T.BORDER_SUBTLE,
+        text_color=T.TEXT_SECONDARY,
+        font=ctk.CTkFont(T.FONT_MONO, 11),
+        command=app._on_portal_health_clicked,
+    )
+    app.health_btn.grid(row=0, column=1, padx=(0, 6), pady=5, sticky="e")
+
+    app.help_btn = ctk.CTkButton(
+        status_bar,
+        text="? Help",
+        width=62,
+        height=24,
+        corner_radius=6,
+        fg_color=T.BG_SUBTLE_PILL,
+        hover_color=T.BTN_SECONDARY_HOVER,
+        border_width=1,
+        border_color=T.BORDER_SUBTLE,
+        text_color=T.TEXT_SECONDARY,
+        font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
+        command=app._on_help_clicked,
+    )
+    app.help_btn.grid(row=0, column=2, padx=(0, 14), pady=5, sticky="e")

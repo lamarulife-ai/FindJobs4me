@@ -78,3 +78,38 @@ def match_badge_colors(score: int) -> tuple[ColorToken, ColorToken]:
     if score >= 52:
         return BADGE_MID_BG, BADGE_MID_FG
     return BADGE_LOW_BG, BADGE_LOW_FG
+
+
+def apply_window_icon(window) -> None:
+    """Apply the bundled FindJobs4me Windows .ico icon (and re-apply after CTk's 200ms default icon timer)."""
+    import sys
+
+    if sys.platform != "win32":
+        return
+    try:
+        from job_pilot.config import resolve_asset
+
+        ico = resolve_asset("assets/findjobs4me.ico")
+        if not ico.exists():
+            return
+        ico_str = str(ico)
+
+        def _set_ico() -> None:
+            try:
+                if not window.winfo_exists():
+                    return
+                if getattr(window, "master", None) is None:
+                    window.iconbitmap(default=ico_str)
+                else:
+                    window.iconbitmap(ico_str)
+            except Exception:
+                pass
+
+        _set_ico()
+        # CustomTkinter schedules its own iconbitmap() at 200ms; re-apply cleanly at 260ms
+        try:
+            window.after(260, _set_ico)
+        except Exception:
+            pass
+    except Exception:
+        pass

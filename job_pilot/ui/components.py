@@ -8,11 +8,12 @@ from typing import Callable
 
 import customtkinter as ctk
 
-from job_pilot.applicator import safe_open_url
+from job_pilot.applicator import open_path_in_os, safe_open_url
 from job_pilot.config import AppConfig
 from job_pilot.models import TRACKED_APPLICATION_STATUSES, CandidateProfile, JobOpportunity
 from job_pilot.regions import ALL_STATES, HOME_STATE_EQUAL
 from job_pilot.resume_tailor import ResumeTailorService
+from job_pilot.scam_check import check_posting
 from job_pilot.scoring import format_score_breakdown
 from job_pilot.ui import theme as T
 
@@ -42,14 +43,17 @@ class JobCard(ctk.CTkFrame):
         self.job = job
         self.grid_columnconfigure(0, weight=1)
 
-        # --- Row 0: Match Badge + NEW Badge + Title + Meta Pills ---
+        # --- Row 0: Match Badge + NEW + Safety Warning + Meta Pills (never clips title!) ---
         top_row = ctk.CTkFrame(self, fg_color="transparent")
-        top_row.grid(row=0, column=0, sticky="ew", padx=20, pady=(16, 4))
-        top_row.grid_columnconfigure(2, weight=1)
+        top_row.grid(row=0, column=0, sticky="ew", padx=20, pady=(14, 4))
+        top_row.grid_columnconfigure(1, weight=1)
+
+        left_badges = ctk.CTkFrame(top_row, fg_color="transparent")
+        left_badges.grid(row=0, column=0, sticky="w")
 
         m_bg, m_fg = T.match_badge_colors(job.match_score)
         ctk.CTkLabel(
-            top_row,
+            left_badges,
             text=f" {job.match_score}% MATCH ",
             fg_color=m_bg,
             text_color=m_fg,
@@ -57,23 +61,22 @@ class JobCard(ctk.CTkFrame):
             font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
             padx=8,
             pady=3,
-        ).grid(row=0, column=0, padx=(0, 8), sticky="w")
+        ).pack(side="left", padx=(0, 6))
 
         if job.is_new and job.status == "queued":
-            self._make_pill(top_row, "NEW", T.BADGE_INFO_BG, T.BADGE_INFO_FG).grid(
-                row=0, column=1, padx=(0, 8), sticky="w"
-            )
+            self._make_pill(left_badges, "NEW", T.BADGE_INFO_BG, T.BADGE_INFO_FG).pack(side="left", padx=(0, 6))
 
-        ctk.CTkLabel(
-            top_row,
-            text=job.title,
-            text_color=T.TEXT_PRIMARY,
-            font=ctk.CTkFont(T.FONT_UI, 17, "bold"),
-            anchor="w",
-        ).grid(row=0, column=2, sticky="ew")
+        safety_warnings = check_posting(job.full_description)
+        if safety_warnings:
+            self._make_pill(
+                left_badges,
+                f"CHECK SAFETY ({len(safety_warnings)})",
+                T.BADGE_SKIPPED_BG,
+                T.BADGE_SKIPPED_FG,
+            ).pack(side="left", padx=(0, 6))
 
         pills_frame = ctk.CTkFrame(top_row, fg_color="transparent")
-        pills_frame.grid(row=0, column=3, padx=(12, 0), sticky="e")
+        pills_frame.grid(row=0, column=2, padx=(10, 0), sticky="e")
 
         if job.category == "IT":
             self._make_pill(pills_frame, "IT", T.BADGE_HIGH_BG, T.BADGE_HIGH_FG).pack(side="left", padx=(0, 6))
@@ -92,7 +95,18 @@ class JobCard(ctk.CTkFrame):
         elif job.status == "skipped":
             self._make_pill(pills_frame, "SKIPPED", T.BADGE_SKIPPED_BG, T.BADGE_SKIPPED_FG).pack(side="left")
 
-        # --- Row 1: Company • Location • Salary • Date ---
+        # --- Row 1: Full-Width Wrapped Job Title (zero horizontal clipping) ---
+        ctk.CTkLabel(
+            self,
+            text=job.title,
+            text_color=T.TEXT_PRIMARY,
+            font=ctk.CTkFont(T.FONT_UI, 17, "bold"),
+            anchor="w",
+            justify="left",
+            wraplength=860,
+        ).grid(row=1, column=0, sticky="ew", padx=20, pady=(2, 2))
+
+        # --- Row 2: Company • Location • Salary • Date ---
         meta_parts = [job.company, job.location]
         if job.salary:
             meta_parts.append(job.salary)
@@ -109,15 +123,15 @@ class JobCard(ctk.CTkFrame):
             text_color=T.TEXT_MUTED,
             font=ctk.CTkFont(T.FONT_UI, 12),
             anchor="w",
-        ).grid(row=1, column=0, sticky="ew", padx=20, pady=(0, 4))
+        ).grid(row=2, column=0, sticky="ew", padx=20, pady=(0, 4))
 
-        # --- Row 2: Explainable Score Breakdown Pill Strip ---
+        # --- Row 3: Explainable Score Breakdown Pill Strip ---
         breakdown_wrap = ctk.CTkFrame(
             self,
             fg_color=T.BG_SUBTLE_PILL,
             corner_radius=T.RADIUS_SM,
         )
-        breakdown_wrap.grid(row=2, column=0, sticky="ew", padx=20, pady=(2, 10))
+        breakdown_wrap.grid(row=3, column=0, sticky="ew", padx=20, pady=(2, 10))
         breakdown_text = format_score_breakdown(job, config=config)
         ctk.CTkLabel(
             breakdown_wrap,
@@ -127,7 +141,7 @@ class JobCard(ctk.CTkFrame):
             anchor="w",
         ).pack(fill="x", padx=12, pady=5)
 
-        # --- Row 3: Needle 2 Brief JD Note Box ---
+        # --- Row 4: Needle 2 Brief JD Note Box ---
         brief_box = ctk.CTkFrame(
             self,
             fg_color=T.BG_SURFACE_ALT,
@@ -135,7 +149,7 @@ class JobCard(ctk.CTkFrame):
             border_width=1,
             border_color=T.BORDER_SUBTLE,
         )
-        brief_box.grid(row=3, column=0, sticky="ew", padx=20, pady=(0, 10))
+        brief_box.grid(row=4, column=0, sticky="ew", padx=20, pady=(0, 10))
         brief_box.grid_columnconfigure(0, weight=1)
 
         header_tag = "NEEDLE 2 JD BRIEF"
@@ -149,7 +163,7 @@ class JobCard(ctk.CTkFrame):
             font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
             anchor="w",
             justify="left",
-            wraplength=760,
+            wraplength=820,
         ).grid(row=0, column=0, sticky="ew", padx=14, pady=(10, 4))
 
         brief_text = job.brief_note or "Click 'View Full JD' to inspect complete role responsibilities and requirements."
@@ -160,11 +174,11 @@ class JobCard(ctk.CTkFrame):
             font=ctk.CTkFont(T.FONT_UI, 13),
             anchor="w",
             justify="left",
-            wraplength=760,
+            wraplength=820,
         ).grid(row=1, column=0, sticky="ew", padx=14, pady=(0, 10))
 
-        # --- Row 4 (optional): Multi-portal source links when deduplicated across portals ---
-        next_row = 4
+        # --- Row 5 (optional): Multi-portal source links when deduplicated across portals ---
+        next_row = 5
         if len(job.source_links) > 1:
             links_bar = ctk.CTkFrame(self, fg_color="transparent")
             links_bar.grid(row=next_row, column=0, sticky="ew", padx=20, pady=(0, 8))
@@ -251,7 +265,7 @@ class JobCard(ctk.CTkFrame):
             ctk.CTkButton(
                 tracker_bar,
                 text="+7d Follow-Up",
-                width=102,
+                width=98,
                 height=28,
                 corner_radius=6,
                 fg_color=T.BTN_GHOST_BG,
@@ -266,7 +280,44 @@ class JobCard(ctk.CTkFrame):
                     note_ent.get().strip(),
                     (date.today() + timedelta(days=7)).isoformat(),
                 ),
-            ).pack(side="left", padx=(0, 10), pady=6)
+            ).pack(side="left", padx=(0, 6), pady=6)
+
+            if job.follow_up_date:
+                ctk.CTkButton(
+                    tracker_bar,
+                    text="Clear Date",
+                    width=76,
+                    height=28,
+                    corner_radius=6,
+                    fg_color=T.BTN_GHOST_BG,
+                    hover_color=T.BTN_GHOST_HOVER,
+                    border_width=1,
+                    border_color=T.BORDER_SUBTLE,
+                    text_color=T.TEXT_MUTED,
+                    font=ctk.CTkFont(T.FONT_UI, 11),
+                    command=lambda: on_update_tracking(
+                        job,
+                        stage_menu.get(),
+                        note_ent.get().strip(),
+                        "",
+                    ),
+                ).pack(side="left", padx=(0, 6), pady=6)
+
+            if job.tailored_resume_path and Path(job.tailored_resume_path).exists():
+                ctk.CTkButton(
+                    tracker_bar,
+                    text="Open Resume",
+                    width=94,
+                    height=28,
+                    corner_radius=6,
+                    fg_color=T.BTN_SECONDARY_BG,
+                    hover_color=T.BTN_SECONDARY_HOVER,
+                    border_width=1,
+                    border_color=T.BTN_SECONDARY_BORDER,
+                    text_color=T.BADGE_HIGH_FG,
+                    font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
+                    command=lambda p=job.tailored_resume_path: open_path_in_os(p),
+                ).pack(side="left", padx=(0, 10), pady=6)
             next_row += 1
 
         # --- Final Row: Matched Skills + Action Buttons ---
@@ -401,11 +452,14 @@ class FullJDModal(ctk.CTkToplevel):
         self.minsize(760, 560)
         self.configure(fg_color=T.BG_CANVAS)
         self.transient(master)
+        T.apply_window_icon(self)
         self.grab_set()
         self.bind("<Escape>", lambda _e: self.destroy())
 
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(2, weight=1)
+        scam_warnings = check_posting(job.full_description)
+        jd_row = 3 if scam_warnings else 2
+        self.grid_rowconfigure(jd_row, weight=1)
 
         hdr = ctk.CTkFrame(
             self,
@@ -499,6 +553,30 @@ class FullJDModal(ctk.CTkToplevel):
             justify="left",
         ).grid(row=0, column=1, sticky="ew", padx=16, pady=12)
 
+        # --- Optional Scam Warning Strip (offline pattern check) ---
+        if scam_warnings:
+            warn_box = ctk.CTkFrame(
+                self,
+                fg_color=T.BADGE_SKIPPED_BG,
+                corner_radius=T.RADIUS_MD,
+                border_width=1,
+                border_color=T.BADGE_SKIPPED_FG,
+            )
+            warn_box.grid(row=2, column=0, sticky="ew", padx=24, pady=(0, 10))
+            ctk.CTkLabel(
+                warn_box,
+                text=(
+                    "SAFETY WARNING SIGNS DETECTED:\n"
+                    + "\n".join(f"  • {w}" for w in scam_warnings)
+                    + "\nVerify on the company's official website. Never pay fees. India Cyber Crime Helpline: 1930 / cybercrime.gov.in"
+                ),
+                text_color=T.BADGE_SKIPPED_FG,
+                font=ctk.CTkFont(T.FONT_UI, 12, "bold"),
+                anchor="w",
+                justify="left",
+                wraplength=820,
+            ).pack(fill="x", padx=14, pady=10)
+
         # --- Full Formatted Job Description Body ---
         jd_box = ctk.CTkTextbox(
             self,
@@ -510,7 +588,7 @@ class FullJDModal(ctk.CTkToplevel):
             font=ctk.CTkFont(T.FONT_UI, 13),
             wrap="word",
         )
-        jd_box.grid(row=2, column=0, sticky="nsew", padx=24, pady=(0, 16))
+        jd_box.grid(row=jd_row, column=0, sticky="nsew", padx=24, pady=(0, 16))
 
         full_body = ""
         if job.needle_highlights:
@@ -534,7 +612,7 @@ class FullJDModal(ctk.CTkToplevel):
             border_width=1,
             border_color=T.BORDER_SUBTLE,
         )
-        footer.grid(row=3, column=0, sticky="ew")
+        footer.grid(row=jd_row + 1, column=0, sticky="ew")
         footer.grid_columnconfigure(0, weight=1)
 
         ctk.CTkButton(
@@ -656,6 +734,7 @@ class ReviewProfileModal(ctk.CTkToplevel):
         self.minsize(560, 520)
         self.configure(fg_color=T.BG_CANVAS)
         self.transient(master)
+        T.apply_window_icon(self)
         self.grab_set()
         self.bind("<Escape>", lambda _e: self.destroy())
 
@@ -791,6 +870,7 @@ class PortalLinksModal(ctk.CTkToplevel):
         self.geometry("520x560")
         self.configure(fg_color=T.BG_CANVAS)
         self.transient(master)
+        T.apply_window_icon(self)
         self.bind("<Escape>", lambda _e: self.destroy())
 
         ctk.CTkLabel(
@@ -850,10 +930,12 @@ class TailorResumeModal(ctk.CTkToplevel):
         self.minsize(680, 580)
         self.configure(fg_color=T.BG_CANVAS)
         self.transient(master)
+        T.apply_window_icon(self)
         self.grab_set()
         self.bind("<Escape>", lambda _e: self.destroy())
 
         self._plan = self.tailor.build_plan(profile, job)
+        self._last_exported_path: Path | None = None
 
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
@@ -970,14 +1052,29 @@ class TailorResumeModal(ctk.CTkToplevel):
 
         btns = ctk.CTkFrame(footer, fg_color="transparent")
         btns.pack(side="right", padx=20, pady=14)
+        self.open_file_btn = ctk.CTkButton(
+            btns, text="Open File", width=92, height=34, corner_radius=T.RADIUS_MD,
+            fg_color=T.BTN_GHOST_BG, hover_color=T.BTN_SECONDARY_HOVER,
+            border_width=1, border_color=T.BTN_SECONDARY_BORDER, text_color=T.TEXT_SECONDARY,
+            font=ctk.CTkFont(T.FONT_UI, 12), state="disabled",
+            command=lambda: self._last_exported_path and open_path_in_os(self._last_exported_path),
+        )
+        self.open_file_btn.pack(side="left", padx=(0, 8))
         ctk.CTkButton(
-            btns, text="Export DOCX", width=116, height=34, corner_radius=T.RADIUS_MD,
+            btns, text="Open Folder", width=104, height=34, corner_radius=T.RADIUS_MD,
+            fg_color=T.BTN_GHOST_BG, hover_color=T.BTN_SECONDARY_HOVER,
+            border_width=1, border_color=T.BTN_SECONDARY_BORDER, text_color=T.TEXT_SECONDARY,
+            font=ctk.CTkFont(T.FONT_UI, 12),
+            command=lambda: open_path_in_os(self.tailor.output_dir),
+        ).pack(side="left", padx=(0, 8))
+        ctk.CTkButton(
+            btns, text="Export DOCX", width=112, height=34, corner_radius=T.RADIUS_MD,
             fg_color=T.BTN_SECONDARY_BG, hover_color=T.BTN_SECONDARY_HOVER,
             border_width=1, border_color=T.BTN_SECONDARY_BORDER, text_color=T.TEXT_PRIMARY,
             font=ctk.CTkFont(T.FONT_UI, 12, "bold"), command=lambda: self._export("docx"),
         ).pack(side="left", padx=(0, 8))
         ctk.CTkButton(
-            btns, text="Export PDF", width=124, height=34, corner_radius=T.RADIUS_MD,
+            btns, text="Export PDF", width=116, height=34, corner_radius=T.RADIUS_MD,
             fg_color=T.CTA_PRIMARY_BG, hover_color=T.CTA_PRIMARY_HOVER, text_color=T.CTA_PRIMARY_TEXT,
             font=ctk.CTkFont(T.FONT_UI, 12, "bold"), command=lambda: self._export("pdf"),
         ).pack(side="left")
@@ -991,6 +1088,8 @@ class TailorResumeModal(ctk.CTkToplevel):
             if fmt == "pdf"
             else self.tailor.export_docx(self.profile, self.job, self._plan)
         )
+        self._last_exported_path = out
+        self.open_file_btn.configure(state="normal")
         # Update entry to reflect any ungrounded skills stripped by the guardrail
         self.skills_entry.delete(0, "end")
         self.skills_entry.insert(0, ", ".join(self._plan.prioritized_skills))
