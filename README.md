@@ -442,7 +442,12 @@ A full code audit produced security, reliability and search-quality fixes across
 
 ---
 
-## 12. License
+## 12. Privacy Policy & Code Signing
+
+- **Privacy:** FindJobs4me is 100% local-first with zero accounts and zero telemetry — resumes never leave your PC. See [`PRIVACY.md`](PRIVACY.md) for full details.
+- **Code Signing Policy:** Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). Official Windows releases are built transparently on GitHub-hosted runners via [`.github/workflows/release.yml`](.github/workflows/release.yml) and verified with `SHA256SUMS.txt`.
+
+## 13. License
 
 MIT License — see [LICENSE](LICENSE). Free to use, modify, and distribute, including commercially, with attribution.
 
