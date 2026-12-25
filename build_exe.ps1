@@ -41,6 +41,7 @@ $pyiArgs = @(
     "--noconfirm",
     "--clean",
     "--windowed",
+    "--specpath", "build",
     "--name", "FindJobs4me"
 )
 
