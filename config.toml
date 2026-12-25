@@ -25,11 +25,11 @@ remote_proximity_points = 12
 non_it_cap = 38
 
 [portals]
-greenhouse_boards = ["groww", "razorpay", "freshworks", "browserstack", "zepto", "meesho", "moengage", "innovaccer", "postman", "hackerrank", "turing", "gitlab", "canonical"]
+greenhouse_boards = ["okta", "mongodb", "zscaler", "databricks", "stripe", "rubrik", "gitlab", "hackerrank", "fivetran", "twilio", "elastic", "turing", "groww", "datadog"]
 lever_companies = []
-ashby_companies = ["setu", "khatabook", "zepto-2", "slice", "cred", "darwinbox", "sprinklr", "postman", "moengage", "browserstack", "retool", "linear", "vercel", "dbt-labs", "supabase"]
-workable_companies = ["swiggy", "dunzo", "razorpay", "chargebee", "freshworks", "clari", "hasura", "leadsquared", "niyo", "smallcase"]
-smartrecruiters_companies = ["mphasis", "wipro", "hcltech", "hexaware", "ltimindtree", "persistent", "coforge", "infoedge", "makemytrip", "swiggy", "contentful", "typeform", "algolia", "squarespace", "1password"]
+ashby_companies = ["openai", "ramp", "plaid", "notion", "supabase", "perplexity", "elevenlabs", "ashby", "render", "langchain", "sentry", "vanta", "linear", "livekit", "resend"]
+workable_companies = ["apna"]
+smartrecruiters_companies = ["BoschGroup", "Eurofins", "Swiggy", "Sutherland", "NielsenIQ", "Experian", "AveryDennison", "Continental", "WesternDigital"]
 adzuna_app_id = ""
 adzuna_app_key = ""
 jooble_api_key = ""

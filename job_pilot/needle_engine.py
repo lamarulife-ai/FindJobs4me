@@ -8,7 +8,7 @@ import threading
 import time
 from collections import Counter
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 from job_pilot.config import AppConfig, load_config, resolve_asset
 from job_pilot.job_search import detect_skills_in_text, normalize_skill_list
@@ -41,10 +41,12 @@ if not os.environ.get("NEEDLE2_LIB_PATH"):
             os.environ["NEEDLE2_LIB_PATH"] = str(_cand)
             break
 
+needle: Any
 try:
-    import needle
+    import needle as _needle_mod
+    needle = _needle_mod
 except Exception as _exc:  # DLL / import failure must not crash app startup
-    needle = None  # type: ignore[assignment]
+    needle = None
     _NEEDLE_IMPORT_ERROR = f"{type(_exc).__name__}: {_exc}"
 else:
     _NEEDLE_IMPORT_ERROR = ""

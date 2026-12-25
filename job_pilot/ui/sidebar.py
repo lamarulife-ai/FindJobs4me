@@ -31,7 +31,7 @@ def _add_sidebar_field(parent, start_row: int, label: str, placeholder: str) -> 
     return ent
 
 
-def _make_stat_cell(parent, col: int, num: str, caption: str, color: str) -> ctk.CTkLabel:
+def _make_stat_cell(parent, col: int, num: str, caption: str, color: str | tuple[str, str]) -> ctk.CTkLabel:
     cell = ctk.CTkFrame(parent, fg_color="transparent")
     cell.grid(row=0, column=col, pady=(8, 4))
     val_lbl = ctk.CTkLabel(

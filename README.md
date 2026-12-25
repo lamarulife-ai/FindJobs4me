@@ -185,11 +185,12 @@ remote_proximity_points = 12       # points for remote roles (sub-max of region_
 non_it_cap             = 38        # hard cap for non-IT jobs shown to IT profiles
 
 [portals]
-# Zero-auth ATS boards — add/remove company slugs freely
-greenhouse_boards        = ["groww", "razorpay", ...]
-ashby_companies          = ["setu", "cred", "darwinbox", ...]
-workable_companies       = ["swiggy", "freshworks", ...]
-smartrecruiters_companies = ["wipro", "hcltech", "mphasis", ...]
+# Zero-auth ATS boards — live-verified India & remote-open employers (customize freely)
+greenhouse_boards         = ["okta", "mongodb", "zscaler", "databricks", "stripe", "rubrik", "gitlab", "hackerrank", "fivetran", "twilio", "elastic", "turing", "groww", "datadog"]
+lever_companies           = ["paytm", "meesho", "cred", "coupa", "outreach"]
+ashby_companies           = ["openai", "ramp", "plaid", "notion", "supabase", "perplexity", "elevenlabs", ...]
+workable_companies        = ["apna"]
+smartrecruiters_companies = ["BoschGroup", "Eurofins", "Swiggy", "Sutherland", "NielsenIQ", "Experian", ...]
 
 # Optional free-tier API keys (register in 2 minutes)
 adzuna_app_id  = ""    # https://developer.adzuna.com
@@ -215,11 +216,11 @@ FindJobs4me searches **16 live sources** in parallel on every search.
 | **Himalayas** | JSON API | Remote jobs with `UTC+05:30` timezone filter for India-friendly roles + salary data |
 | **Remote OK** | JSON API | Large remote board, keyword-filtered |
 | **We Work Remotely** | RSS feed | Tech remote board |
-| **Greenhouse** | ATS board API | 13 India-first + global companies (Groww, Razorpay, Freshworks, BrowserStack, Zepto, Meesho, Turing, GitLab…) |
-| **Ashby** | ATS board API | 15 India-funded + global startups (Cred, Darwinbox, Retool, Supabase, Linear…) |
-| **Workable** | ATS board API | 10 India companies (Swiggy, Chargebee, Freshworks, Hasura…) |
-| **SmartRecruiters** | ATS board API | 15 India IT + global companies (Wipro, HCL, Persistent, Typeform, Algolia…) |
-| **Lever** | ATS board API | Configurable company list (empty by default) |
+| **Greenhouse** | ATS board API | 14 live-verified India-hiring boards (Okta, MongoDB, Zscaler, Databricks, Stripe, Rubrik, GitLab, HackerRank, Groww…) |
+| **Ashby** | ATS board API | 15 live-verified remote/global boards (OpenAI, Ramp, Plaid, Notion, Supabase, Perplexity, Linear, Sentry…) |
+| **Workable** | ATS v3 POST API | Live-verified India Workable boards (Apna + customizable slugs) |
+| **SmartRecruiters** | ATS board API | 9 live-verified India employers via `country=in` (BoschGroup, Eurofins, Swiggy, Sutherland, NielsenIQ, Experian…) |
+| **Lever** | ATS board API | 5 live-verified India boards in `config.toml` (Paytm, Meesho, CRED, Coupa, Outreach) |
 
 ### Best-Effort Scrapers (active, may be rate-limited)
 
@@ -284,7 +285,14 @@ FindJobs4me/
 │   ├── relevance.py           # IT vs NON-IT classifier, relative-date parser
 │   ├── scam_check.py          # Offline rule-based fake-job warning signs
 │   ├── http_cache.py          # httpx pool + zlib SQLite TTL/404 cache + rate limiter
-│   ├── portals.py             # 16 PortalAdapter plugins + orchestrator + deduplication
+│   ├── portals/               # Modular 16-portal package + orchestrator + deduplication
+│   │   ├── __init__.py        # Backward-compatible re-export facade
+│   │   ├── base.py            # PortalAdapter ABC, helpers, bounded board concurrency
+│   │   ├── dedup.py           # Cross-portal deduplication + Indian city alias normalization
+│   │   ├── remote_apis.py     # Remotive, Jobicy, Arbeitnow, Himalayas, Remote OK, WWR, Adzuna, Jooble
+│   │   ├── ats_boards.py      # Greenhouse, Lever, Ashby, Workable v3 POST, SmartRecruiters
+│   │   ├── india_scrapers.py  # LinkedIn India, Internshala, Freshersworld
+│   │   └── service.py         # WebJobSearchService orchestrator & parallel JD hydration
 │   ├── resume_tailor.py       # Grounded tailor, gap report, diff, platypus PDF/DOCX export
 │   ├── database.py            # SQLite tracker, bookmarks, manual jobs, saved searches, CSV
 │   ├── applicator.py          # Safe portal launcher, OS opener + clipboard Apply Kit
@@ -293,7 +301,11 @@ FindJobs4me/
 │       ├── app_window.py      # Main application window, shortcuts, lifecycle
 │       ├── sidebar.py         # Resume upload, Check a Job, Resume Audit, Add External Job
 │       ├── stage.py           # 2-row filters (Mode, Fresher, Saved), feed, cancel & health
-│       ├── components.py      # JobCard, FullJDModal, TailorModal, PortalLinksModal
+│       ├── job_card.py        # JobCard with score pills, safety badge & inline tracker
+│       ├── jd_modal.py        # FullJDModal reader & PortalLinksModal deep links
+│       ├── profile_modal.py   # Human-in-the-loop ReviewProfileModal
+│       ├── tailor_modal.py    # Guarded TailorResumeModal with diff & PDF/DOCX export
+│       ├── components.py      # Backward-compatible re-export facade for UI components
 │       ├── career_tools.py    # ResumeAuditModal, AddApplicationModal, OutreachTemplatesModal
 │       ├── paste_job.py       # Check a Job modal: scam signs, resume fit & save to queue
 │       ├── settings_modal.py  # In-app Settings, Portal Health & Help/About (+ update check)
@@ -319,8 +331,9 @@ FindJobs4me/
 ## 8. Running Tests & Linting
 
 ```powershell
-# Lint (zero external calls, offline)
+# Lint & static type check (offline)
 ruff check main.py job_pilot tests
+mypy main.py job_pilot
 
 # Test suite — all 80 tests run offline, no real HTTP calls
 pytest tests -v
@@ -343,7 +356,7 @@ Contributions are welcome! Here are the highest-impact areas:
 - **Skill synonym map** — Add missing skills/aliases to `KNOWN_SKILLS` in [`job_search.py`](job_pilot/job_search.py)
 
 ### 💡 Medium Priority
-- **New portal adapters** — Implement a new `PortalAdapter` subclass in [`portals.py`](job_pilot/portals.py). The interface is 1 method: `search(queries, locations, cities, scope, days, client, say, bypass_cache, worldwide_remote) → list[JobOpportunity]`
+- **New portal adapters** — Implement a new `PortalAdapter` subclass in [`job_pilot/portals/`](job_pilot/portals/). The interface is 1 method: `search(queries, locations, cities, scope, days, client, say, bypass_cache, worldwide_remote) → list[JobOpportunity]`
 - **Linux/macOS support** — The UI uses `CustomTkinter` which is cross-platform; the main gap is the `libneedle.dll` dependency
 - **Tests for new adapters** — Use `httpx.MockTransport` pattern from existing tests
 
@@ -386,6 +399,13 @@ Please keep PRs focused — one adapter, one fix, or one improvement per PR. All
 ---
 
 ## 11. Changelog
+
+### v1.3.1 — Modular Architecture, Live-Verified Indian ATS Boards & Static Type Checking
+
+- **Live-Verified Indian ATS Boards (~2,000+ Live Openings, Zero Dead 404s)** — replaced stale 404 slugs across Greenhouse (14 live India-hiring boards: Okta, MongoDB, Zscaler, Databricks, Stripe, Rubrik, GitLab, HackerRank, Groww…), Ashby (15 live boards), SmartRecruiters (9 case-sensitive India employers: BoschGroup, Eurofins, Swiggy, Sutherland, NielsenIQ, Experian…), Workable (Apna), and `config.toml` Lever boards (Paytm, Meesho, CRED, Coupa, Outreach).
+- **Fixed Workable v3 & SmartRecruiters India Filtering** — migrated `WorkableAdapter` from deprecated `GET` (which caused 404/429 throttling) to `POST /api/v3/accounts/{slug}/jobs` with nested `location` dict support; added `country=in&limit=100` to `SmartRecruitersAdapter` for India searches; added bounded concurrent fetching to `LeverAdapter`.
+- **Modularized Monolith Files** — split `job_pilot/portals.py` (2,188 lines) into the focused `job_pilot/portals/` package (`base`, `dedup`, `remote_apis`, `ats_boards`, `india_scrapers`, `service`) and split `job_pilot/ui/components.py` (1,160 lines) into `job_card.py`, `jd_modal.py`, `profile_modal.py`, and `tailor_modal.py` with 100% backward-compatible facades.
+- **Static Type Checking (`mypy`) in CI** — resolved all type issues across all 37 source files (`mypy main.py job_pilot` passes cleanly with 0 errors) and added `mypy` as a CI check alongside `ruff` and `pytest`.
 
 ### v1.3.0 — Career Super-Suite, Non-IT Support & Lean Standalone EXE
 

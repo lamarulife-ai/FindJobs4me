@@ -166,7 +166,7 @@ class FindJobs4meApp(ctk.CTk):
         self.filter_entry.select_range(0, "end")
         return "break"
 
-    def report_callback_exception(self, exc, val, tb) -> None:  # type: ignore[override]
+    def report_callback_exception(self, exc, val, tb) -> None:
         self._logger.exception("Unhandled UI callback error", exc_info=(exc, val, tb))
         try:
             messagebox.showerror(

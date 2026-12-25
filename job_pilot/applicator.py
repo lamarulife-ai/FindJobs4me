@@ -46,7 +46,7 @@ def open_path_in_os(path: str | Path) -> bool:
         return False
     try:
         if sys.platform == "win32":
-            os.startfile(str(target))  # type: ignore[attr-defined]
+            os.startfile(str(target))
             return True
         if sys.platform == "darwin":
             subprocess.Popen(["open", str(target)])

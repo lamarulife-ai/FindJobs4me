@@ -51,22 +51,22 @@ if ($OneFile) {
     $pyiArgs += "--onedir"
 }
 
-if (Test-Path "assets\findjobs4me.ico") {
-    $pyiArgs += @("--icon", "assets\findjobs4me.ico")
-    $pyiArgs += @("--add-data", "assets;assets")
+if (Test-Path (Join-Path $PSScriptRoot "assets\findjobs4me.ico")) {
+    $pyiArgs += @("--icon", (Join-Path $PSScriptRoot "assets\findjobs4me.ico"))
+    $pyiArgs += @("--add-data", "$(Join-Path $PSScriptRoot 'assets');assets")
 }
 
 $pyiArgs += @(
-    "--add-data", "config.toml;.",
-    "--add-data", "HOW_TO_USE.html;."
+    "--add-data", "$(Join-Path $PSScriptRoot 'config.toml');.",
+    "--add-data", "$(Join-Path $PSScriptRoot 'HOW_TO_USE.html');."
 )
 
-if (Test-Path "HOW_TO_USE.txt") {
-    $pyiArgs += @("--add-data", "HOW_TO_USE.txt;.")
+if (Test-Path (Join-Path $PSScriptRoot "HOW_TO_USE.txt")) {
+    $pyiArgs += @("--add-data", "$(Join-Path $PSScriptRoot 'HOW_TO_USE.txt');.")
 }
 
-if (Test-Path "sample_data\sample_resume_alex_rivera.pdf") {
-    $pyiArgs += @("--add-data", "sample_data\sample_resume_alex_rivera.pdf;sample_data")
+if (Test-Path (Join-Path $PSScriptRoot "sample_data\sample_resume_alex_rivera.pdf")) {
+    $pyiArgs += @("--add-data", "$(Join-Path $PSScriptRoot 'sample_data\sample_resume_alex_rivera.pdf');sample_data")
 }
 
 # Exclude heavy global/dev/optional packages never used by FindJobs4me (~140+ MB savings!)
@@ -75,6 +75,7 @@ $excludeModules = @(
     "torch", "torchvision", "tensorflow", "sklearn", "cv2", "sympy",
     "pyarrow", "openpyxl", "IPython", "jupyter", "notebook",
     "pytest", "hypothesis", "playwright", "deepeval", "openai", "anthropic",
+    "mypy", "librt", "mypyc",
     "sqlalchemy", "botocore", "boto3", "grpc", "tkinter.test", "pydoc_data",
     "hf_xet", "soundfile", "_soundfile_data", "rich", "pygments",
     "lxml.objectify", "PIL._avif", "PIL.AvifImagePlugin", "cryptography",
@@ -110,7 +111,7 @@ if ($needleDll) {
     Write-Warning "libneedle.dll not cached yet. Run main.py once before packaging to bundle offline AI weights (fallback parser still works without it)."
 }
 
-$pyiArgs += "main.py"
+$pyiArgs += (Join-Path $PSScriptRoot "main.py")
 
 & $pyExe @pyiArgs
 if ($LASTEXITCODE -ne 0) {

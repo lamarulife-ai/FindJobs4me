@@ -116,27 +116,25 @@ class AppConfig:
     window_geometry: str = ""
     greenhouse_boards: list[str] = field(
         default_factory=lambda: [
-            # India-first companies
-            "groww", "razorpay", "freshworks", "browserstack", "zepto",
-            "meesho", "moengage", "innovaccer", "postman",
-            # Global / open-to-India
-            "hackerrank", "turing", "gitlab", "canonical",
+            # Live-verified high-hiring India & remote-open Greenhouse boards
+            "okta", "mongodb", "zscaler", "databricks", "stripe",
+            "rubrik", "gitlab", "hackerrank", "fivetran", "twilio",
+            "elastic", "turing", "groww", "datadog",
         ]
     )
     lever_companies: list[str] = field(default_factory=list)
     # Ashby public board slugs (no key needed)
     ashby_companies: list[str] = field(
         default_factory=lambda: [
-            "setu", "khatabook", "zepto-2", "slice", "cred", "darwinbox",
-            "sprinklr", "postman", "moengage", "browserstack",
-            "retool", "linear", "vercel", "dbt-labs", "supabase",
+            "openai", "ramp", "plaid", "notion", "supabase",
+            "perplexity", "elevenlabs", "ashby", "render", "langchain",
+            "sentry", "vanta", "linear", "livekit", "resend",
         ]
     )
-    # Workable public board slugs (no key needed)
+    # Workable public board slugs (no key needed; uses v3 POST endpoint)
     workable_companies: list[str] = field(
         default_factory=lambda: [
-            "swiggy", "dunzo", "razorpay", "chargebee", "freshworks",
-            "clari", "hasura", "leadsquared", "niyo", "smallcase",
+            "apna",
         ]
     )
     # Adzuna free API credentials — register free at https://developer.adzuna.com
@@ -144,14 +142,11 @@ class AppConfig:
     adzuna_app_key: str = ""
     # Jooble free API key — register free at https://jooble.org/api/about
     jooble_api_key: str = ""
-    # SmartRecruiters public board slugs (no key needed)
+    # SmartRecruiters public board slugs (case-sensitive; no key needed)
     smartrecruiters_companies: list[str] = field(
         default_factory=lambda: [
-            # India-hiring companies
-            "mphasis", "wipro", "hcltech", "hexaware", "ltimindtree",
-            "persistent", "coforge", "infoedge", "makemytrip", "swiggy",
-            # Global remote-first
-            "contentful", "typeform", "algolia", "squarespace", "1password",
+            "BoschGroup", "Eurofins", "Swiggy", "Sutherland", "NielsenIQ",
+            "Experian", "AveryDennison", "Continental", "WesternDigital",
         ]
     )
     weights: ScoringWeights = field(default_factory=ScoringWeights)

@@ -454,14 +454,24 @@ def test_smartrecruiters_parses_country_in_and_nested_jobad() -> None:
             },
         ]
     }
-    adapter = SmartRecruitersAdapter(companies=("acme",))
-    client = _client(
-        httpx.MockTransport(lambda r: httpx.Response(200, text=json.dumps(payload)))
-    )
+    seen_urls: list[str] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen_urls.append(str(req.url))
+        return httpx.Response(200, text=json.dumps(payload))
+
+    adapter = SmartRecruitersAdapter(companies=("BoschGroup",))
+    client = _client(httpx.MockTransport(handler))
     jobs = adapter.search(["Python Developer"], ["India"], [], "All India", None, client, lambda _m: None)
     assert len(jobs) == 1
     assert jobs[0].location == "Bengaluru, India"
     assert "Python FastAPI role." in jobs[0].full_description
+    assert "country=in" in seen_urls[0] and "limit=100" in seen_urls[0]
+
+    adapter.search(
+        ["Python Developer"], ["India"], [], "All India", None, client, lambda _m: None, worldwide_remote=True
+    )
+    assert "country=in" not in seen_urls[-1] and "limit=100" in seen_urls[-1]
 
 
 def test_ashby_workable_and_wwr_hardened_parsing() -> None:
@@ -488,22 +498,32 @@ def test_ashby_workable_and_wwr_hardened_parsing() -> None:
     assert len(jobs) == 1
     assert jobs[0].tags == ["Backend Platform"]
 
-    workable_payload = [
-        {
-            "title": "Python Developer",
-            "shortcode": "ABC123",
-            "city": "Hyderabad",
-            "country": "India",
-            "department": ["Engineering", "Backend"],
-            "workplace": "remote",
-            "published_on": "2026-12-01",
-            "description": "<p>Python backend</p>",
-        }
-    ]
-    workable = WorkableAdapter(companies=("acme",))
-    wclient = _client(httpx.MockTransport(lambda r: httpx.Response(200, text=json.dumps(workable_payload))))
+    workable_payload = {
+        "total": 1,
+        "results": [
+            {
+                "title": "Python Developer",
+                "shortcode": "ABC123",
+                "location": {"city": "Hyderabad", "region": "Telangana", "country": "India"},
+                "department": ["Engineering", "Backend"],
+                "workplace": "remote",
+                "published": "2026-12-01",
+                "description": "<p>Python backend</p>",
+            }
+        ],
+    }
+    workable_methods: list[str] = []
+
+    def workable_handler(req: httpx.Request) -> httpx.Response:
+        workable_methods.append(req.method)
+        return httpx.Response(200, text=json.dumps(workable_payload))
+
+    workable = WorkableAdapter(companies=("apna",))
+    wclient = _client(httpx.MockTransport(workable_handler))
     wjobs = workable.search(["Python Developer"], ["India"], [], "All India", None, wclient, lambda _m: None)
+    assert workable_methods == ["POST"]
     assert len(wjobs) == 1
+    assert wjobs[0].location == "Hyderabad, Telangana, India"
     assert wjobs[0].work_mode == "Remote"
     assert wjobs[0].published_at == "2026-12-01"
     assert wjobs[0].tags == ["Engineering, Backend"]
