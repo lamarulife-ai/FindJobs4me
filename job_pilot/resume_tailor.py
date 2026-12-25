@@ -5,12 +5,15 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from xml.sax.saxutils import escape as _xml_escape
 
 from docx import Document
 from docx.shared import Pt
+from reportlab.lib import colors
 from reportlab.lib.pagesizes import LETTER
+from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
-from reportlab.pdfgen import canvas
+from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
 
 from job_pilot.config import AppConfig, load_config
 from job_pilot.job_search import detect_skills_in_text, normalize_skill, normalize_skill_list
@@ -316,69 +319,99 @@ class ResumeTailorService:
         self._enforce_grounding_before_export(profile, plan)
         fname = f"Tailored_{_safe_filename(job.company)}_{_safe_filename(job.title)}.pdf"
         target = self.output_dir / fname
-        c = canvas.Canvas(str(target), pagesize=LETTER)
-        width, height = LETTER
-        left = 0.7 * inch
-        max_w = width - 1.4 * inch
-        y = height - 0.7 * inch
 
-        def draw_wrapped(text: str, font: str = "Helvetica", size: int = 10, gap: int = 14) -> None:
-            nonlocal y
-            text = _pdf_safe(text)
-            c.setFont(font, size)
-            words = text.split()
-            line_buf = ""
-            for w in words:
-                test = f"{line_buf} {w}".strip()
-                if c.stringWidth(test, font, size) <= max_w:
-                    line_buf = test
-                else:
-                    if y < 0.75 * inch:
-                        c.showPage()
-                        y = height - 0.7 * inch
-                        c.setFont(font, size)
-                    c.drawString(left, y, line_buf)
-                    y -= gap
-                    line_buf = w
-            if line_buf:
-                if y < 0.75 * inch:
-                    c.showPage()
-                    y = height - 0.7 * inch
-                    c.setFont(font, size)
-                c.drawString(left, y, line_buf)
-                y -= gap
+        def _p(text: str) -> str:
+            return _xml_escape(_pdf_safe(text))
 
-        draw_wrapped(profile.full_name or "Candidate Resume", "Helvetica-Bold", 17, 20)
-        draw_wrapped(plan.headline, "Helvetica-Bold", 11, 16)
+        doc = SimpleDocTemplate(
+            str(target),
+            pagesize=LETTER,
+            leftMargin=0.65 * inch,
+            rightMargin=0.65 * inch,
+            topMargin=0.6 * inch,
+            bottomMargin=0.6 * inch,
+            title=f"{profile.full_name or 'Candidate'} - {job.title}",
+        )
+
+        ink = colors.HexColor("#0F172A")
+        slate = colors.HexColor("#334155")
+        muted = colors.HexColor("#475569")
+        accent = colors.HexColor("#0F766E")
+        rule_color = colors.HexColor("#CBD5E1")
+
+        st_name = ParagraphStyle("Name", fontName="Helvetica-Bold", fontSize=18, leading=22, textColor=ink)
+        st_headline = ParagraphStyle(
+            "Headline", fontName="Helvetica-Bold", fontSize=10.5, leading=14, textColor=accent, spaceAfter=3
+        )
+        st_contact = ParagraphStyle(
+            "Contact", fontName="Helvetica", fontSize=9, leading=12.5, textColor=muted, spaceAfter=10
+        )
+        st_sec = ParagraphStyle(
+            "Section",
+            fontName="Helvetica-Bold",
+            fontSize=10.5,
+            leading=14,
+            textColor=ink,
+            spaceBefore=10,
+            spaceAfter=2,
+        )
+        st_sub = ParagraphStyle(
+            "SubHead",
+            fontName="Helvetica-Bold",
+            fontSize=10,
+            leading=13.5,
+            textColor=ink,
+            spaceBefore=6,
+            spaceAfter=2,
+        )
+        st_body = ParagraphStyle("Body", fontName="Helvetica", fontSize=9.8, leading=13.8, textColor=slate, spaceAfter=4)
+        st_bullet = ParagraphStyle(
+            "Bullet",
+            fontName="Helvetica",
+            fontSize=9.6,
+            leading=13.5,
+            textColor=slate,
+            leftIndent=14,
+            firstLineIndent=-8,
+            spaceAfter=2.5,
+        )
+
+        story: list = [
+            Paragraph(_p(profile.full_name or "Candidate Resume"), st_name),
+            Paragraph(_p(plan.headline), st_headline),
+        ]
         contact_parts = [
             p for p in (profile.email, profile.phone, profile.location, profile.linkedin_url, profile.portfolio_url) if p
         ]
         if contact_parts:
-            draw_wrapped(" | ".join(contact_parts), "Helvetica", 9, 18)
+            story.append(Paragraph(_p("  |  ".join(contact_parts)), st_contact))
 
-        draw_wrapped("PROFESSIONAL SUMMARY", "Helvetica-Bold", 11, 15)
-        draw_wrapped(plan.summary, "Helvetica", 10, 14)
-        y -= 6
+        def _add_section(title: str) -> None:
+            story.append(Paragraph(_p(title), st_sec))
+            story.append(HRFlowable(width="100%", thickness=0.8, color=rule_color, spaceBefore=0, spaceAfter=5))
 
-        draw_wrapped("RELEVANT TECHNICAL SKILLS", "Helvetica-Bold", 11, 15)
-        draw_wrapped(", ".join(plan.prioritized_skills), "Helvetica", 10, 14)
-        y -= 6
+        _add_section("PROFESSIONAL SUMMARY")
+        story.append(Paragraph(_p(plan.summary), st_body))
+
+        _add_section("RELEVANT TECHNICAL SKILLS")
+        story.append(Paragraph(_p(", ".join(plan.prioritized_skills)), st_body))
 
         if plan.ranked_bullets:
-            draw_wrapped("EXPERIENCE & PROJECTS", "Helvetica-Bold", 11, 15)
+            _add_section("EXPERIENCE & PROJECTS")
             for b in plan.ranked_bullets:
                 if b.startswith("[") and b.endswith("]"):
-                    y -= 4
-                    draw_wrapped(b.strip("[]"), "Helvetica-Bold", 10, 14)
+                    story.append(Paragraph(_p(b.strip("[]")), st_sub))
+                elif "|" in b and len(b) <= 105:
+                    story.append(Paragraph(_p(b), st_sub))
                 else:
-                    draw_wrapped(f"• {b}", "Helvetica", 10, 14)
-            y -= 6
+                    story.append(Paragraph(f"-  {_p(b)}", st_bullet))
 
         if plan.education:
-            draw_wrapped("EDUCATION", "Helvetica-Bold", 11, 15)
-            draw_wrapped(plan.education, "Helvetica", 10, 14)
+            _add_section("EDUCATION")
+            story.append(Paragraph(_p(plan.education), st_body))
 
-        c.save()
+        story.append(Spacer(1, 4))
+        doc.build(story)
         return target
 
     def export_docx(self, profile: CandidateProfile, job: JobOpportunity, plan: TailoredResumePlan) -> Path:

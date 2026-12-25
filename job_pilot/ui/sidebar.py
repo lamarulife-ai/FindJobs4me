@@ -160,18 +160,53 @@ def build_sidebar(app) -> None:
     )
     app.sample_btn.pack(side="right")
 
+    tools_row = ctk.CTkFrame(upload_card, fg_color="transparent")
+    tools_row.pack(fill="x", padx=14, pady=(0, 6))
+    tools_row.grid_columnconfigure((0, 1), weight=1)
+
     ctk.CTkButton(
-        upload_card,
-        text="Check a Job (paste)",
-        height=30,
-        corner_radius=T.RADIUS_MD,
+        tools_row,
+        text="Check a Job",
+        height=28,
+        corner_radius=T.RADIUS_SM,
         fg_color=T.BTN_SECONDARY_BG,
         hover_color=T.BTN_SECONDARY_HOVER,
         border_width=1,
         border_color=T.BORDER_STRONG,
         text_color=T.TEXT_PRIMARY,
+        font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
         command=lambda: PasteJobModal(app),
-    ).pack(fill="x", padx=14, pady=(0, 12))
+    ).grid(row=0, column=0, sticky="ew", padx=(0, 4))
+
+    app.resume_audit_btn = ctk.CTkButton(
+        tools_row,
+        text="Resume Audit",
+        height=28,
+        corner_radius=T.RADIUS_SM,
+        fg_color=T.BTN_SECONDARY_BG,
+        hover_color=T.BTN_SECONDARY_HOVER,
+        border_width=1,
+        border_color=T.BORDER_STRONG,
+        text_color=T.BADGE_HIGH_FG,
+        font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
+        command=app._on_resume_audit_clicked,
+    )
+    app.resume_audit_btn.grid(row=0, column=1, sticky="ew", padx=(4, 0))
+
+    app.add_manual_btn = ctk.CTkButton(
+        upload_card,
+        text="+ Add External Job / Referral",
+        height=26,
+        corner_radius=T.RADIUS_SM,
+        fg_color=T.BTN_GHOST_BG,
+        hover_color=T.BTN_SECONDARY_HOVER,
+        border_width=1,
+        border_color=T.BORDER_SUBTLE,
+        text_color=T.TEXT_SECONDARY,
+        font=ctk.CTkFont(T.FONT_UI, 11),
+        command=app._on_add_manual_job_clicked,
+    )
+    app.add_manual_btn.pack(fill="x", padx=14, pady=(0, 10))
 
     # --- Extracted Candidate Profile (Scrollable & Editable) ---
     prof_scroll = ctk.CTkScrollableFrame(

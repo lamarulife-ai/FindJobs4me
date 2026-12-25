@@ -29,8 +29,13 @@ from job_pilot.regions import (
 )
 from job_pilot.relevance import DATE_FILTERS, is_within_days
 from job_pilot.resume_tailor import ResumeTailorService
-from job_pilot.scoring import score_job
+from job_pilot.scoring import extract_jd_experience_range, score_job
 from job_pilot.ui import theme as T
+from job_pilot.ui.career_tools import (
+    AddApplicationModal,
+    OutreachTemplatesModal,
+    ResumeAuditModal,
+)
 from job_pilot.ui.components import (
     FullJDModal,
     JobCard,
@@ -415,10 +420,59 @@ class FindJobs4meApp(ctk.CTk):
         self.date_filter_menu.set("Any time")
         self.min_score_menu.set("All Matches")
         self.job_type_menu.set("IT first, then Non-IT")
+        self.work_mode_menu.set("All Modes")
         self.sort_menu.set("Best Match")
         self.stage_filter_menu.set("All Stages")
+        self.bookmarked_only_var.set(False)
+        self.fresher_only_var.set(False)
         self._reset_and_refresh()
         self.status_lbl.configure(text="Filters reset.")
+
+    def _on_resume_audit_clicked(self) -> None:
+        prof = self._sync_profile_from_sidebar()
+        ResumeAuditModal(self, profile=prof)
+
+    def _on_add_manual_job_clicked(self) -> None:
+        AddApplicationModal(
+            self,
+            default_followup_days=self.config.followup_default_days,
+            on_submit=self._save_manual_job,
+        )
+
+    def _save_manual_job(self, data: dict[str, str]) -> None:
+        job = self.db.add_manual_job(
+            title=data["title"],
+            company=data["company"],
+            location=data["location"],
+            work_mode=data["work_mode"],
+            source=data["source"],
+            apply_url=data["apply_url"],
+            salary=data["salary"],
+            status=data["status"],  # type: ignore[arg-type]
+            notes=data["notes"],
+            follow_up_date=data["follow_up_date"],
+            auto_followup_days=self.config.followup_default_days,
+        )
+        score_job(
+            job,
+            self.profile,
+            config=self.config,
+            history_prefs=self.db.get_history_skill_preferences(),
+        )
+        self.db.upsert_jobs([job])
+        target_tab = "Job Queue" if job.status == "queued" else "Applied History"
+        self._switch_tab(target_tab)
+        self.status_lbl.configure(text=f"Added '{job.title}' @ {job.company} ({job.status.upper()}).")
+
+    def _toggle_bookmark(self, job: JobOpportunity) -> None:
+        new_state = self.db.toggle_bookmark(job.job_id)
+        self._refresh_main_view()
+        verb = "Saved" if new_state else "Removed bookmark for"
+        self.status_lbl.configure(text=f"{verb} '{job.title}' @ {job.company}.")
+
+    def _open_outreach_modal(self, job: JobOpportunity, initial_tab: str = "Cover Note") -> None:
+        prof = self._sync_profile_from_sidebar()
+        OutreachTemplatesModal(self, profile=prof, job=job, initial_tab=initial_tab)
 
     def _on_settings_clicked(self) -> None:
         existing = getattr(self, "_settings_modal", None)
@@ -563,12 +617,31 @@ class FindJobs4meApp(ctk.CTk):
         min_score = 70 if "70%" in min_choice else (50 if "50%" in min_choice else 0)
         max_days = DATE_FILTERS.get(self.date_filter_menu.get())
         type_choice = self.job_type_menu.get()
+        mode_choice = self.work_mode_menu.get()
         stage_choice = self.stage_filter_menu.get().strip().lower()
         sort_choice = self.sort_menu.get()
+        bookmarked_only = bool(self.bookmarked_only_var.get())
+        fresher_only = bool(self.fresher_only_var.get())
 
         worldwide_remote = bool(self.worldwide_remote_var.get())
         filtered: list[JobOpportunity] = []
         for j in jobs:
+            if bookmarked_only and not j.is_bookmarked:
+                continue
+            if mode_choice != "All Modes":
+                wm_hay = f"{j.work_mode} {j.location}".lower()
+                if mode_choice == "Remote" and "remote" not in wm_hay:
+                    continue
+                if mode_choice == "Hybrid" and "hybrid" not in wm_hay:
+                    continue
+                if mode_choice == "On-site" and "on-site" not in wm_hay and "onsite" not in wm_hay:
+                    continue
+            if fresher_only:
+                exp_rng = extract_jd_experience_range(f"{j.title} {j.full_description}")
+                if exp_rng is not None and exp_rng[0] > 2:
+                    continue
+                if any(tok in j.title.lower() for tok in ("senior", "sr.", "lead", "principal", "staff", "director", "architect")):
+                    continue
             if target_status == "queued":
                 if worldwide_remote:
                     if "remote" not in j.work_mode.lower() and "remote" not in j.location.lower():
@@ -626,6 +699,8 @@ class FindJobs4meApp(ctk.CTk):
                 on_requeue=self._requeue_job,
                 on_tailor_resume=self._open_tailor_modal,
                 on_update_tracking=self._update_job_tracking,
+                on_toggle_bookmark=self._toggle_bookmark,
+                on_outreach=self._open_outreach_modal,
                 config=self.config,
             )
             card.grid(row=row_idx, column=0, sticky="ew", padx=10, pady=(0, 14))
@@ -989,6 +1064,7 @@ class FindJobs4meApp(ctk.CTk):
                         on_approve_apply=self._apply_to_job,
                         on_skip=self._skip_job,
                         on_tailor_resume=self._open_tailor_modal,
+                        on_outreach=self._open_outreach_modal,
                         config=self.config,
                     )
                 elif kind == "error":
@@ -1021,6 +1097,7 @@ class FindJobs4meApp(ctk.CTk):
             on_approve_apply=self._apply_to_job,
             on_skip=self._skip_job,
             on_tailor_resume=self._open_tailor_modal,
+            on_outreach=self._open_outreach_modal,
             config=self.config,
         )
 

@@ -210,6 +210,7 @@ class JobOpportunity:
     tailored_resume_path: str = ""
     follow_up_date: str = ""
     is_new: bool = True
+    is_bookmarked: bool = False
 
     def __post_init__(self) -> None:
         if not self.source_links and self.source and self.apply_url:

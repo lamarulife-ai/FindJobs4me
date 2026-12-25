@@ -9,6 +9,7 @@ from job_pilot.relevance import DATE_FILTERS
 from job_pilot.ui import theme as T
 
 SORT_OPTIONS: list[str] = ["Best Match", "Newest First", "Company A-Z"]
+WORK_MODE_OPTIONS: list[str] = ["All Modes", "Remote", "Hybrid", "On-site"]
 STAGE_FILTER_OPTIONS: list[str] = [
     "All Stages",
     "Applied",
@@ -155,46 +156,55 @@ def build_main_stage(app) -> None:
             parent, text=text, text_color=T.TEXT_MUTED, font=ctk.CTkFont(T.FONT_UI, 11, "bold")
         )
 
-    # Row 2A: Dropdown filters (Location, Posted, Type, Match, Sort, contextual Stage)
+    # Row 2A: Dropdown filters (Location, Posted, Type, Mode, Match, Sort, contextual Stage)
     row_a = ctk.CTkFrame(filter_container, fg_color="transparent")
     row_a.grid(row=0, column=0, sticky="ew", pady=(0, 6))
 
-    _label(row_a, "Location").pack(side="left", padx=(0, 4))
+    _label(row_a, "Location").pack(side="left", padx=(0, 3))
     app.location_filter_menu = _menu(
-        row_a, INDIA_REGION_SCOPES, 122, app._on_location_scope_changed, app.profile.region_scope
+        row_a, INDIA_REGION_SCOPES, 114, app._on_location_scope_changed, app.profile.region_scope
     )
     app.location_filter_menu.pack(side="left", padx=(0, 6))
 
-    _label(row_a, "Posted").pack(side="left", padx=(0, 4))
+    _label(row_a, "Posted").pack(side="left", padx=(0, 3))
     app.date_filter_menu = _menu(
-        row_a, list(DATE_FILTERS.keys()), 116, lambda _v: app._reset_and_refresh(), "Any time"
+        row_a, list(DATE_FILTERS.keys()), 108, lambda _v: app._reset_and_refresh(), "Any time"
     )
     app.date_filter_menu.pack(side="left", padx=(0, 6))
 
-    _label(row_a, "Type").pack(side="left", padx=(0, 4))
+    _label(row_a, "Type").pack(side="left", padx=(0, 3))
     app.job_type_menu = _menu(
         row_a,
         ["IT first, then Non-IT", "IT only", "Non-IT only"],
-        128,
+        120,
         lambda _v: app._reset_and_refresh(),
         "IT first, then Non-IT",
     )
     app.job_type_menu.pack(side="left", padx=(0, 6))
 
+    app.work_mode_menu = _menu(
+        row_a,
+        WORK_MODE_OPTIONS,
+        92,
+        lambda _v: app._reset_and_refresh(),
+        "All Modes",
+    )
+    app.work_mode_menu.pack(side="left", padx=(0, 6))
+
     app.min_score_menu = _menu(
         row_a,
         ["All Matches", "50%+ Match", "70%+ Match"],
-        92,
+        88,
         lambda _v: app._reset_and_refresh(),
         "All Matches",
     )
     app.min_score_menu.pack(side="left", padx=(0, 6))
 
-    _label(row_a, "Sort").pack(side="left", padx=(0, 4))
+    _label(row_a, "Sort").pack(side="left", padx=(0, 3))
     app.sort_menu = _menu(
         row_a,
         SORT_OPTIONS,
-        100,
+        94,
         lambda _v: app._reset_and_refresh(),
         "Best Match",
     )
@@ -202,26 +212,26 @@ def build_main_stage(app) -> None:
 
     # Contextual stage filter (packed only on Applied History tab)
     app.stage_filter_wrap = ctk.CTkFrame(row_a, fg_color="transparent")
-    _label(app.stage_filter_wrap, "Stage").pack(side="left", padx=(0, 4))
+    _label(app.stage_filter_wrap, "Stage").pack(side="left", padx=(0, 3))
     app.stage_filter_menu = _menu(
         app.stage_filter_wrap,
         STAGE_FILTER_OPTIONS,
-        98,
+        92,
         lambda _v: app._reset_and_refresh(),
         "All Stages",
     )
     app.stage_filter_menu.pack(side="left")
 
-    # Row 2B: Expanding Search Box + Clear + Count Pill + Saved Searches (never clips!)
+    # Row 2B: Expanding Search Box + Saved/Fresher toggles + Clear + Count + Saved Searches
     row_b = ctk.CTkFrame(filter_container, fg_color="transparent")
     row_b.grid(row=1, column=0, sticky="ew")
     row_b.grid_columnconfigure(0, weight=1)
 
     app.filter_entry = ctk.CTkEntry(
         row_b,
-        width=160,
+        width=140,
         height=30,
-        placeholder_text="Filter by title, company, city, skill, portal… (Ctrl+F)",
+        placeholder_text="Filter title, company, city, skill… (Ctrl+F)",
         fg_color=T.BG_INPUT,
         border_color=T.BORDER_DEFAULT,
         text_color=T.TEXT_PRIMARY,
@@ -230,10 +240,44 @@ def build_main_stage(app) -> None:
     app.filter_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
     app.filter_entry.bind("<KeyRelease>", lambda _e: app._reset_and_refresh())
 
+    app.bookmarked_only_var = ctk.BooleanVar(value=False)
+    app.bookmarked_only_chk = ctk.CTkCheckBox(
+        row_b,
+        text="★ Saved",
+        variable=app.bookmarked_only_var,
+        text_color=T.BADGE_MID_FG,
+        fg_color=T.CTA_PRIMARY_BG,
+        checkmark_color=T.CTA_PRIMARY_TEXT,
+        border_color=T.BORDER_STRONG,
+        checkbox_width=16,
+        checkbox_height=16,
+        width=74,
+        font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
+        command=app._reset_and_refresh,
+    )
+    app.bookmarked_only_chk.grid(row=0, column=1, padx=(0, 6))
+
+    app.fresher_only_var = ctk.BooleanVar(value=False)
+    app.fresher_only_chk = ctk.CTkCheckBox(
+        row_b,
+        text="Fresher",
+        variable=app.fresher_only_var,
+        text_color=T.TEXT_SECONDARY,
+        fg_color=T.CTA_PRIMARY_BG,
+        checkmark_color=T.CTA_PRIMARY_TEXT,
+        border_color=T.BORDER_STRONG,
+        checkbox_width=16,
+        checkbox_height=16,
+        width=74,
+        font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
+        command=app._reset_and_refresh,
+    )
+    app.fresher_only_chk.grid(row=0, column=2, padx=(0, 6))
+
     app.clear_filter_btn = ctk.CTkButton(
         row_b,
         text="Clear",
-        width=48,
+        width=44,
         height=30,
         corner_radius=T.RADIUS_SM,
         fg_color=T.BTN_GHOST_BG,
@@ -244,7 +288,7 @@ def build_main_stage(app) -> None:
         font=ctk.CTkFont(T.FONT_UI, 11),
         command=app._on_clear_filters_clicked,
     )
-    app.clear_filter_btn.grid(row=0, column=1, padx=(0, 8))
+    app.clear_filter_btn.grid(row=0, column=3, padx=(0, 6))
 
     app.results_count_lbl = ctk.CTkLabel(
         row_b,
@@ -256,12 +300,12 @@ def build_main_stage(app) -> None:
         padx=8,
         pady=4,
     )
-    app.results_count_lbl.grid(row=0, column=2, padx=(0, 8))
+    app.results_count_lbl.grid(row=0, column=4, padx=(0, 6))
 
     app.saved_search_menu = ctk.CTkOptionMenu(
         row_b,
         values=["Saved Searches…"],
-        width=128,
+        width=118,
         height=30,
         fg_color=T.BG_INPUT,
         button_color=T.BTN_SECONDARY_BORDER,
@@ -272,12 +316,12 @@ def build_main_stage(app) -> None:
         font=ctk.CTkFont(T.FONT_UI, 11),
         command=app._on_apply_saved_search,
     )
-    app.saved_search_menu.grid(row=0, column=3, padx=(0, 6), sticky="e")
+    app.saved_search_menu.grid(row=0, column=5, padx=(0, 5), sticky="e")
 
     ctk.CTkButton(
         row_b,
         text="Save",
-        width=46,
+        width=44,
         height=30,
         corner_radius=T.RADIUS_SM,
         fg_color=T.BTN_GHOST_BG,
@@ -287,12 +331,12 @@ def build_main_stage(app) -> None:
         text_color=T.TEXT_SECONDARY,
         font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
         command=app._on_save_search_clicked,
-    ).grid(row=0, column=4, padx=(0, 4), sticky="e")
+    ).grid(row=0, column=6, padx=(0, 4), sticky="e")
 
     app.delete_saved_btn = ctk.CTkButton(
         row_b,
         text="×",
-        width=28,
+        width=26,
         height=30,
         corner_radius=T.RADIUS_SM,
         fg_color=T.BTN_GHOST_BG,
@@ -303,7 +347,7 @@ def build_main_stage(app) -> None:
         font=ctk.CTkFont(T.FONT_UI, 13, "bold"),
         command=app._on_delete_saved_search_clicked,
     )
-    app.delete_saved_btn.grid(row=0, column=5, sticky="e")
+    app.delete_saved_btn.grid(row=0, column=7, sticky="e")
 
     # --- Row 1: Due Follow-Up Reminder Banner (Hidden unless reminders due) ---
     app.followup_banner = ctk.CTkFrame(

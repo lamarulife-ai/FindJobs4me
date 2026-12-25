@@ -1,8 +1,8 @@
 # Build standalone FindJobs4me Windows executable with PyInstaller:
 #   pip install pyinstaller
+#   .\build_exe.ps1 -OneFile     # Lean single-file executable (dist\FindJobs4me.exe + SHA256SUMS.txt)
 #   .\build_exe.ps1              # Fast-starting folder build (dist\FindJobs4me\FindJobs4me.exe)
 #   .\build_exe.ps1 -Zip         # Also create a ready-to-share ZIP archive in dist\
-#   .\build_exe.ps1 -OneFile     # Build single-file executable (slower startup, 1 file)
 
 param(
     [switch]$OneFile,
@@ -60,8 +60,24 @@ $pyiArgs += @(
     "--add-data", "HOW_TO_USE.html;."
 )
 
+if (Test-Path "HOW_TO_USE.txt") {
+    $pyiArgs += @("--add-data", "HOW_TO_USE.txt;.")
+}
+
 if (Test-Path "sample_data\sample_resume_alex_rivera.pdf") {
     $pyiArgs += @("--add-data", "sample_data\sample_resume_alex_rivera.pdf;sample_data")
+}
+
+# Exclude heavy global/dev packages never used by FindJobs4me (~110+ MB savings!)
+$excludeModules = @(
+    "numpy", "pandas", "scipy", "numba", "llvmlite", "matplotlib",
+    "torch", "torchvision", "tensorflow", "sklearn", "cv2", "sympy",
+    "pyarrow", "openpyxl", "IPython", "jupyter", "notebook",
+    "pytest", "hypothesis", "playwright", "deepeval", "openai", "anthropic",
+    "sqlalchemy", "botocore", "boto3", "grpc", "tkinter.test", "pydoc_data"
+)
+foreach ($mod in $excludeModules) {
+    $pyiArgs += @("--exclude-module", $mod)
 }
 
 $pyiArgs += @(
@@ -98,6 +114,9 @@ if (-not (Test-Path $builtExe)) {
     throw "Expected executable not found at $builtExe"
 }
 
+$sizeMb = [math]::Round((Get-Item $builtExe).Length / 1MB, 1)
+Write-Host "Built executable size: $sizeMb MB ($builtExe)"
+
 if (-not $SkipSmokeTest) {
     Write-Host "Running standalone smoke test ($builtExe --check)..."
     $env:FINDJOBS4ME_DATA_DIR = Join-Path $env:TEMP "findjobs4me_build_smoke"
@@ -112,7 +131,11 @@ if (-not $SkipSmokeTest) {
     }
 }
 
-Write-Host "Build complete: $builtExe"
+# Write SHA-256 checksum for download verification on GitHub Releases
+$hash = (Get-FileHash $builtExe -Algorithm SHA256).Hash.ToLower()
+$fileName = Split-Path $builtExe -Leaf
+"$hash  $fileName" | Set-Content -Path "dist\SHA256SUMS.txt" -Encoding ascii
+Write-Host "SHA-256 ($fileName): $hash"
 
 if ($Zip -and (-not $OneFile)) {
     $zipPath = "dist\FindJobs4me-v$appVersion-win64.zip"
@@ -120,3 +143,5 @@ if ($Zip -and (-not $OneFile)) {
     Compress-Archive -Path "dist\FindJobs4me\*" -DestinationPath $zipPath -CompressionLevel Optimal
     Write-Host "Created portable release archive: $zipPath"
 }
+
+Write-Host "Build complete: $builtExe"

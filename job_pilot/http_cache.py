@@ -39,9 +39,16 @@ class HttpResult:
 class SQLiteHttpCache:
     """Thread-safe SQLite response cache with transparent zlib compression, TTL expiry, and bounded size."""
 
-    def __init__(self, db_path: Path, ttl_seconds: int = 1800, max_entries: int = 400) -> None:
+    def __init__(
+        self,
+        db_path: Path,
+        ttl_seconds: int = 1800,
+        max_entries: int = 400,
+        negative_ttl_seconds: int = 1800,
+    ) -> None:
         self.db_path = db_path
         self.ttl_seconds = max(0, int(ttl_seconds))
+        self.negative_ttl_seconds = max(0, int(negative_ttl_seconds))
         self.max_entries = max(20, int(max_entries))
         self._lock = threading.Lock()
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -123,13 +130,24 @@ class SQLiteHttpCache:
             if not row:
                 return None
             status_code, body, fetched_at = row
-            if (ts - float(fetched_at)) > self.ttl_seconds:
+            code = int(status_code)
+            effective_ttl = (
+                min(self.ttl_seconds, self.negative_ttl_seconds) if code == 404 else self.ttl_seconds
+            )
+            if effective_ttl <= 0 or (ts - float(fetched_at)) > effective_ttl:
                 conn.execute("DELETE FROM http_cache WHERE url = ?", (url,))
                 return None
-            return HttpResult(status_code=int(status_code), text=self._decode_body(body), from_cache=True)
+            err = f"HTTP {code}" if code != 200 else ""
+            return HttpResult(status_code=code, text=self._decode_body(body), from_cache=True, error=err)
 
     def set(self, url: str, status_code: int, body: str, now: float | None = None) -> None:
-        if self.ttl_seconds <= 0 or status_code != 200:
+        if self.ttl_seconds <= 0:
+            return
+        if status_code == 404:
+            if self.negative_ttl_seconds <= 0:
+                return
+            body = ""
+        elif status_code != 200:
             return
         ts = time.time() if now is None else now
         encoded = self._encode_body(body)
@@ -363,6 +381,11 @@ class CachedHttpClient:
                     if self.cache is not None and cache_key:
                         self.cache.set(cache_key, resp.status_code, resp.text)
                     return HttpResult(status_code=200, text=resp.text, from_cache=False)
+
+                if resp.status_code == 404:
+                    if self.cache is not None and cache_key:
+                        self.cache.set(cache_key, 404, "")
+                    return HttpResult(status_code=404, text=resp.text, error="HTTP 404")
 
                 if resp.status_code in (429, 500, 502, 503, 504) and attempt < self.retries:
                     delay = self._retry_delay(resp, attempt)

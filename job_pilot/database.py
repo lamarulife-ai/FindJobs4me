@@ -111,6 +111,7 @@ class JobPilotDatabase:
                 ("tailored_resume_path", "TEXT NOT NULL DEFAULT ''"),
                 ("follow_up_date", "TEXT NOT NULL DEFAULT ''"),
                 ("is_new", "INTEGER NOT NULL DEFAULT 1"),
+                ("is_bookmarked", "INTEGER NOT NULL DEFAULT 0"),
             ]
             for col_name, col_def in migrations:
                 if col_name not in cols:
@@ -152,7 +153,7 @@ class JobPilotDatabase:
             for job in jobs:
                 existing = conn.execute(
                     """
-                    SELECT status, applied_at, notes, tailored_resume_path, follow_up_date, is_new
+                    SELECT status, applied_at, notes, tailored_resume_path, follow_up_date, is_new, is_bookmarked
                     FROM jobs WHERE job_id = ?
                     """,
                     (job.job_id,),
@@ -166,6 +167,7 @@ class JobPilotDatabase:
                     if not job.follow_up_date:
                         job.follow_up_date = existing["follow_up_date"]
                     job.is_new = bool(existing["is_new"])
+                    job.is_bookmarked = bool(existing["is_bookmarked"]) or bool(job.is_bookmarked)
                     updated += 1
                 else:
                     job.is_new = True
@@ -181,8 +183,8 @@ class JobPilotDatabase:
                         applied_at, notes, updated_at, category,
                         source_links_json, score_breakdown_json,
                         must_have_skills_json, nice_to_have_skills_json,
-                        tailored_resume_path, follow_up_date, is_new
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        tailored_resume_path, follow_up_date, is_new, is_bookmarked
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(job_id) DO UPDATE SET
                         title = excluded.title,
                         company = excluded.company,
@@ -213,6 +215,7 @@ class JobPilotDatabase:
                             WHEN excluded.follow_up_date != '' THEN excluded.follow_up_date
                             ELSE jobs.follow_up_date
                         END,
+                        is_bookmarked = MAX(jobs.is_bookmarked, excluded.is_bookmarked),
                         updated_at = excluded.updated_at
                     """,
                     (
@@ -245,6 +248,7 @@ class JobPilotDatabase:
                         job.tailored_resume_path,
                         job.follow_up_date,
                         1 if job.is_new else 0,
+                        1 if job.is_bookmarked else 0,
                     ),
                 )
         return inserted, updated
@@ -303,6 +307,76 @@ class JobPilotDatabase:
             cur = conn.execute("DELETE FROM jobs WHERE job_id = ?", (job_id,))
             return bool(cur.rowcount)
 
+    def set_bookmark(self, job_id: str, bookmarked: bool) -> None:
+        now = datetime.now().isoformat(timespec="seconds")
+        with self._lock, self._connection() as conn:
+            conn.execute(
+                "UPDATE jobs SET is_bookmarked = ?, updated_at = ? WHERE job_id = ?",
+                (1 if bookmarked else 0, now, job_id),
+            )
+
+    def toggle_bookmark(self, job_id: str) -> bool:
+        now = datetime.now().isoformat(timespec="seconds")
+        with self._lock, self._connection() as conn:
+            row = conn.execute("SELECT is_bookmarked FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+            if not row:
+                return False
+            new_val = 0 if int(row["is_bookmarked"] or 0) else 1
+            conn.execute(
+                "UPDATE jobs SET is_bookmarked = ?, updated_at = ? WHERE job_id = ?",
+                (new_val, now, job_id),
+            )
+            return bool(new_val)
+
+    def add_manual_job(
+        self,
+        *,
+        title: str,
+        company: str,
+        location: str = "India",
+        work_mode: str = "On-site / Hybrid",
+        source: str = "External",
+        apply_url: str = "",
+        salary: str = "",
+        status: JobStatus = "applied",
+        notes: str = "",
+        follow_up_date: str = "",
+        full_description: str = "",
+        auto_followup_days: int = 7,
+    ) -> JobOpportunity:
+        """Create and persist a manually logged external job (e.g. Naukri, referral, walk-in)."""
+        clean_title = title.strip() or "Job Role"
+        clean_company = company.strip() or "Company"
+        clean_source = source.strip() or "External"
+        now = datetime.now().isoformat(timespec="seconds")
+        key_seed = f"{clean_company}|{clean_title}|{apply_url.strip() or now}"
+        job_id = "manual_" + hashlib.sha1(key_seed.encode("utf-8")).hexdigest()[:14]
+        applied_at = now if status in TRACKED_APPLICATION_STATUSES else ""
+        if not follow_up_date and status == "applied" and auto_followup_days > 0:
+            follow_up_date = (date.today() + timedelta(days=auto_followup_days)).isoformat()
+        desc = full_description.strip() or f"{clean_title} at {clean_company} ({location.strip() or 'India'})."
+        job = JobOpportunity(
+            job_id=job_id,
+            title=clean_title,
+            company=clean_company,
+            location=location.strip() or "India",
+            work_mode=work_mode.strip() or "On-site / Hybrid",
+            source=clean_source,
+            ats_type=clean_source,
+            apply_url=apply_url.strip(),
+            published_at=date.today().isoformat(),
+            salary=salary.strip(),
+            brief_note=desc[:260],
+            full_description=desc,
+            status=status,
+            applied_at=applied_at,
+            notes=notes.strip(),
+            follow_up_date=follow_up_date.strip(),
+            is_new=False,
+        )
+        self.upsert_jobs([job])
+        return job
+
     def link_tailored_resume(self, job_id: str, resume_path: str | Path) -> None:
         """Associate an exported tailored PDF/DOCX file path with its job record."""
         now = datetime.now().isoformat(timespec="seconds")
@@ -313,9 +387,9 @@ class JobPilotDatabase:
             )
 
     def clear_queued_jobs(self) -> None:
-        """Remove unactioned queued jobs while keeping tracked & skipped history."""
+        """Remove unactioned, unbookmarked queued jobs while keeping bookmarks, tracked & skipped history."""
         with self._lock, self._connection() as conn:
-            conn.execute("DELETE FROM jobs WHERE status = 'queued'")
+            conn.execute("DELETE FROM jobs WHERE status = 'queued' AND is_bookmarked = 0")
 
     def delete_queued_jobs_by_ids(self, job_ids: list[str]) -> int:
         """Delete specific queued jobs by id without touching tracked history."""
@@ -594,4 +668,5 @@ class JobPilotDatabase:
             tailored_resume_path=row["tailored_resume_path"] or "",
             follow_up_date=row["follow_up_date"] or "",
             is_new=bool(row["is_new"]),
+            is_bookmarked=bool(row["is_bookmarked"]) if "is_bookmarked" in row.keys() else False,
         )

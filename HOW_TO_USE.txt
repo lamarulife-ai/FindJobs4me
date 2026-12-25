@@ -1,0 +1,55 @@
+============================================================
+FindJobs4me — Simple Step-by-Step Guide (No Coding Needed)
+============================================================
+
+1. DOWNLOAD & OPEN THE APP
+   - Download "FindJobs4me.exe" to your computer (for example,
+     into your Downloads or Desktop folder).
+   - Double-click "FindJobs4me.exe" to open it.
+   - If Windows shows "Windows protected your PC":
+       Click "More info" -> "Run anyway".
+     (This happens for free open-source apps that are not paid-signed.)
+
+2. ADD YOUR RESUME & RUN A FREE RESUME AUDIT
+   - Click "Upload Resume (PDF / DOCX)" on the left side.
+   - Choose your resume file (or click "Load Sample PDF" to try it out).
+   - Review your role, experience, and skills, then click
+     "Confirm & Search Jobs".
+   - Click "Resume Audit" on the left anytime for a free offline
+     ATS Resume Health Check (0-100 score + practical tips).
+
+3. BROWSE, FILTER & BOOKMARK JOBS
+   - Jobs appear in the middle with an explainable Match % score.
+   - Use the top filters for Location (All India or a state),
+     Posted date, Job Type (IT / Non-IT), Work Mode (Remote / Hybrid /
+     On-site), Match %, Sort, "Fresher" (0-2 yrs), or "★ Saved".
+   - Click "☆ Save" on any job card to bookmark it (saved jobs stay
+     even when you reload).
+   - Tick "Remote job around the world" for global remote openings.
+   - Press F5 or click "Reload Jobs" anytime for fresh listings.
+
+4. CHECK IF A JOB POST IS SAFE (SCAM CHECK)
+   - Click "Check a Job" on the left.
+   - Paste any job message from WhatsApp, email, or a website.
+   - Click "Check This Job" to see warning signs (registration fees,
+     OTPs, personal Gmail, WhatsApp-only contact, "no interview" offers)
+     plus your resume match score. You can also save it to your Queue.
+
+5. TAILOR RESUME, COPY COVER NOTE & APPLY
+   - Click "View Full JD" to read the full job description.
+   - Click "Tailor Resume" to export a clean, recruiter-ready PDF or
+     Word (.docx) resume reordered for that job (never invents skills).
+   - Click "Cover Note" (or "Follow-Up") to copy a grounded cover note,
+     application email, LinkedIn DM, or follow-up message in one click.
+   - Click "Apply (Open Portal)" to open the official job page in your
+     browser. It is automatically saved under "Applied History".
+
+6. TRACK ALL APPLICATIONS (INCLUDING NAUKRI / REFERRALS)
+   - Click "+ Add External Job / Referral" on the left to log jobs
+     you applied to on Naukri, Indeed, walk-ins, or referrals.
+   - Open "Applied History" at the top to update stages
+     (Applied, Interviewing, Offer, Rejected), set follow-up dates,
+     and add notes.
+   - Click "Export CSV" at the bottom-left to save a spreadsheet.
+   - Everything stays on your own PC. Click "Delete All My Data"
+     anytime to wipe your resume, history, and cache completely.

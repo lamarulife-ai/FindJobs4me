@@ -58,14 +58,15 @@ def _hit(rx_list: list[re.Pattern[str]], text: str) -> bool:
 
 def classify_job_category(title: str, description: str = "", tags: list[str] | None = None) -> str:
     """Return 'IT' (software / IT roles) or 'NON_IT'."""
-    from job_pilot.job_search import detect_skills_in_text  # local import to avoid a cycle
+    from job_pilot.job_search import NON_IT_SKILLS, detect_skills_in_text  # local import to avoid a cycle
 
     t = (title or "").lower().replace("business develop", "bizdev")
     it_title = _hit(_IT_RX, t)
     non_it_title = _hit(_NON_IT_RX, t) or "bizdev" in t
 
+    non_strong = _WEAK_SKILLS | NON_IT_SKILLS
     strong_skills = [
-        s for s in detect_skills_in_text(f"{title}\n{(description or '')[:3500]}", tags or []) if s not in _WEAK_SKILLS
+        s for s in detect_skills_in_text(f"{title}\n{(description or '')[:3500]}", tags or []) if s not in non_strong
     ]
     if it_title and not non_it_title:
         return "IT"

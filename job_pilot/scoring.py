@@ -7,7 +7,13 @@ import re
 from rapidfuzz import fuzz
 
 from job_pilot.config import AppConfig, load_config
-from job_pilot.job_search import detect_skills_in_text, extract_jd_skill_tiers, normalize_skill, normalize_skill_list
+from job_pilot.job_search import (
+    NON_IT_SKILLS,
+    detect_skills_in_text,
+    extract_jd_skill_tiers,
+    normalize_skill,
+    normalize_skill_list,
+)
 from job_pilot.models import CandidateProfile, JobOpportunity, SearchQueryPlan
 from job_pilot.regions import classify_indian_region, neighbors_for_state
 from job_pilot.relevance import classify_job_category
@@ -28,7 +34,8 @@ _SOFTWARE_ROLE_TOKENS = frozenset({
 def profile_is_it(profile: CandidateProfile) -> bool:
     """Return True if candidate profile is predominantly IT / software engineering."""
     norm_skills = normalize_skill_list(profile.skills)
-    strong = [s for s in detect_skills_in_text(" ".join(norm_skills)) if s not in _WEAK_IT_SKILLS]
+    excluded = _WEAK_IT_SKILLS | NON_IT_SKILLS
+    strong = [s for s in detect_skills_in_text(" ".join(norm_skills)) if s not in excluded]
     return len(strong) >= 2 or classify_job_category(profile.primary_role or "", "", None) == "IT"
 
 

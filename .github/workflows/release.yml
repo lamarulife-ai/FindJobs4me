@@ -27,14 +27,17 @@ jobs:
           pip install -r requirements.txt
           pip install pyinstaller pillow
 
-      - name: Build standalone Windows EXE & ZIP
+      - name: Build single-file standalone Windows EXE + SHA-256 checksum
         shell: pwsh
         run: |
-          .\build_exe.ps1 -Zip
+          .\build_exe.ps1 -OneFile
 
       - name: Upload Release Assets
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist\FindJobs4me-v*-win64.zip
+          files: |
+            dist\FindJobs4me.exe
+            dist\SHA256SUMS.txt
+            HOW_TO_USE.txt
           generate_release_notes: true

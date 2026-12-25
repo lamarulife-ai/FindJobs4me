@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import copy
+import json
+import threading
 from pathlib import Path
 from tkinter import messagebox
 from typing import Callable
 
 import customtkinter as ctk
+import httpx
 
 from job_pilot import __version__
 from job_pilot.applicator import open_path_in_os, safe_open_url
@@ -988,7 +991,7 @@ class HelpAboutModal(ctk.CTkToplevel):
         ctk.CTkButton(
             left_btns,
             text="Open Logs",
-            width=96,
+            width=92,
             height=32,
             corner_radius=T.RADIUS_MD,
             fg_color=T.BTN_SECONDARY_BG,
@@ -998,7 +1001,23 @@ class HelpAboutModal(ctk.CTkToplevel):
             text_color=T.TEXT_PRIMARY,
             font=ctk.CTkFont(T.FONT_UI, 12),
             command=lambda: open_path_in_os(config.logs_dir()),
-        ).pack(side="left")
+        ).pack(side="left", padx=(0, 8))
+
+        self.update_btn = ctk.CTkButton(
+            left_btns,
+            text="Check Updates",
+            width=116,
+            height=32,
+            corner_radius=T.RADIUS_MD,
+            fg_color=T.BTN_SECONDARY_BG,
+            hover_color=T.BTN_SECONDARY_HOVER,
+            border_width=1,
+            border_color=T.BTN_SECONDARY_BORDER,
+            text_color=T.BADGE_INFO_FG,
+            font=ctk.CTkFont(T.FONT_UI, 12, "bold"),
+            command=self._check_updates,
+        )
+        self.update_btn.pack(side="left")
 
         ctk.CTkButton(
             footer,
@@ -1014,6 +1033,60 @@ class HelpAboutModal(ctk.CTkToplevel):
             font=ctk.CTkFont(T.FONT_UI, 12),
             command=self.destroy,
         ).pack(side="right", padx=18, pady=12)
+
+    def _check_updates(self) -> None:
+        self.update_btn.configure(state="disabled", text="Checking…")
+
+        def _worker() -> None:
+            url = "https://api.github.com/repos/lamarulife-ai/FindJobs4me/releases/latest"
+            try:
+                resp = httpx.get(url, timeout=8.0, headers={"Accept": "application/vnd.github+json"})
+                if resp.status_code == 200:
+                    data = json.loads(resp.text)
+                    tag = str(data.get("tag_name") or "").lstrip("vV").strip()
+                    rel_url = str(data.get("html_url") or "https://github.com/lamarulife-ai/FindJobs4me/releases/latest")
+                    if tag and tag != __version__:
+                        msg = ("new", tag, rel_url)
+                    else:
+                        msg = ("current", tag or __version__, rel_url)
+                elif resp.status_code == 404:
+                    msg = ("current", __version__, "https://github.com/lamarulife-ai/FindJobs4me/releases")
+                else:
+                    msg = ("err", f"HTTP {resp.status_code}", "")
+            except Exception as exc:
+                msg = ("err", type(exc).__name__, "")
+
+            def _apply() -> None:
+                if not self.winfo_exists():
+                    return
+                self.update_btn.configure(state="normal", text="Check Updates")
+                kind, val, link = msg
+                if kind == "new":
+                    if messagebox.askyesno(
+                        "Update Available",
+                        f"FindJobs4me v{val} is available (you have v{__version__}).\n\nOpen the release page?",
+                        parent=self,
+                    ):
+                        safe_open_url(link)
+                elif kind == "current":
+                    messagebox.showinfo(
+                        "Up to Date",
+                        f"You are running the latest version (FindJobs4me v{__version__}).",
+                        parent=self,
+                    )
+                else:
+                    messagebox.showinfo(
+                        "Update Check",
+                        f"Could not check for updates right now ({val}).",
+                        parent=self,
+                    )
+
+            try:
+                self.after(0, _apply)
+            except Exception:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def _open_guide(self, guide_path: Path) -> None:
         if not open_path_in_os(guide_path):

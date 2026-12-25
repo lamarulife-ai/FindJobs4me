@@ -7,7 +7,7 @@
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-blue?logo=python)](https://www.python.org/)
 [![Windows](https://img.shields.io/badge/Platform-Windows%2010%2F11-blue?logo=windows)](https://www.microsoft.com/windows)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Tests](https://img.shields.io/badge/Tests-74%20passing-brightgreen)](tests/)
+[![Tests](https://img.shields.io/badge/Tests-80%20passing-brightgreen)](tests/)
 [![Portals](https://img.shields.io/badge/Job%20Sources-16%20portals-orange)](#5-job-sources--portals)
 [![Homepage](https://img.shields.io/badge/Homepage-GitHub%20Pages-34D399)](https://lamarulife-ai.github.io/FindJobs4me/)
 
@@ -75,30 +75,32 @@ FindJobs4me runs **entirely on your machine**. Upload your resume once → it au
 - **History Learning Boost (±5 pts)** — learns from your apply/skip history
 - Strict `38%` cap on `NON_IT` roles for IT profiles
 
-### ✍️ Grounded ATS Resume Tailor
-- Reorders existing resume bullets to match the target JD — **zero hallucinations**, grounded-only
-- Shows honest **Skill Gap Report** (what you have vs. what the JD wants)
-- **Before / After Diff** so you see exactly what changed
-- Exports clean **PDF** and **DOCX** files ready to submit
+### ✍️ Grounded ATS Resume Tailor, Audit & Outreach
+- **Offline ATS Resume Health Check** — scores your resume (0–100) across 7 deterministic checks (contact anchors, sections, quantified metrics, action verbs, skill balance, word count) with actionable tips
+- **Grounded Resume Tailor** — reorders existing resume bullets to match the target JD (**zero hallucinations**), with an honest **Skill Gap Report**, **Before / After Diff**, and recruiter-ready **PDF** (`reportlab.platypus`) & **DOCX** export
+- **Grounded Outreach & Cover Notes** — 1-click copyable *Cover Note*, *Application Email*, *LinkedIn DM*, and *Follow-Up Email* built strictly from your verified skills
 
 ### 🛡️ Check a Job (Paste Any Posting)
-- Paste any job post into **Check a Job (paste)** for an instant offline **scam warning-sign check** — no AI or internet needed
+- Paste any job post into **Check a Job** for an instant offline **scam warning-sign check** — no AI or internet needed
 - Flags requests for registration/security/training fees or deposits, free personal email addresses, WhatsApp/Telegram-only contact, OTP or bank/card details, "no interview / direct joining / guaranteed job" promises, and easy-money task offers
 - Understands negations, so "we never charge a registration fee" is not flagged
-- Shows **resume fit** (match score, skills you have, skills to check) when a resume or skills are loaded, with one-click hand-off to the grounded resume tailor
+- Shows **resume fit** (match score, skills you have, skills to check) when a resume or skills are loaded, with one-click Save to Queue or hand-off to the grounded resume tailor
 
 ### 📁 Full Application Lifecycle Tracker
 - Stages: `queued` → `applied` → `interviewing` → `offer` → `rejected` → `withdrawn` → `skipped`
-- Follow-up reminder banners when deadlines approach
-- **Saved Searches** — name and reuse filter presets
+- **+ Add External Job / Referral** — manually log applications from Naukri, Indeed, walk-ins, or referrals alongside scraped listings
+- **★ Saved Bookmarks** & **Work Mode / Fresher Filters** — shortlist jobs across refreshes and filter by Remote/Hybrid/On-site or entry-level (0–2 yrs)
+- Follow-up reminder banners when deadlines approach + 1-click Follow-Up Email template
+- **Saved Searches** — name, reuse, and delete filter presets
 - **CSV Export** for external tracking
 - **Delete All My Data** — one-click privacy wipe of all local SQLite data
 
 ### 🎨 Standalone Desktop Workstation
+- **Single-File Windows `.exe`** (~84 MB, no Python install needed) or source launch via `Start FindJobs4me.bat`
 - **Dark (Obsidian)** and **Light (Editorial White)** WCAG AA+ themes with native Windows taskbar/window icon and remembered window geometry
 - **In-App Settings (`Ctrl+,`)** — configure free API keys (Adzuna, Jooble), ATS company slugs, scoring weights, cache TTL, and open data/log folders without hand-editing `config.toml`
-- **Portal Health & Cache Modal** — inspect live adapter status, clear/compact the zlib-compressed HTTP cache, and cancel long searches cleanly
-- **Built-in Help & Shortcuts (`?`)** — quick keyboard shortcuts (`F5`, `Ctrl+F`, `Ctrl+O`, `Ctrl+,`, `Ctrl+Shift+V`) and 1-click user guide launcher
+- **Portal Health & Cache Modal** — inspect live adapter status, clear/compact the zlib-compressed HTTP cache (with 30-min 404 negative caching), and cancel long searches cleanly
+- **Built-in Help & Shortcuts (`?`)** — quick keyboard shortcuts (`F5`, `Ctrl+F`, `Ctrl+O`, `Ctrl+,`, `Ctrl+Shift+V`), 1-click user guide launcher, and manual-only **Check Updates**
 - **Automatic Safety Indicators** — surfaces offline scam warning signs right on job cards and full JD views
 - **Needle 2 Trace Viewer** — inspect every AI extraction operation
 
@@ -106,7 +108,16 @@ FindJobs4me runs **entirely on your machine**. Upload your resume once → it au
 
 ## 3. Quick Start
 
-### Prerequisites
+### Option A — Download Standalone `.exe` (Easiest, No Python Needed)
+
+1. Go to [**Releases**](https://github.com/lamarulife-ai/FindJobs4me/releases/latest) and download **`FindJobs4me.exe`** (and optionally [`HOW_TO_USE.txt`](HOW_TO_USE.txt)).
+2. Double-click **`FindJobs4me.exe`**.
+   - If Windows SmartScreen appears, click **More info → Run anyway**.
+3. Everything (Python, libraries, icon, guides, and Needle 2 runtime) is bundled inside the single `.exe`. Data is stored locally in `%APPDATA%\FindJobs4me`.
+
+### Option B — Run from Source
+
+#### Prerequisites
 
 | Requirement | Details |
 |-------------|---------|
@@ -114,7 +125,7 @@ FindJobs4me runs **entirely on your machine**. Upload your resume once → it au
 | **Python** | 3.12 or higher (verified on 3.14); must include `tkinter` |
 | **VC++ Runtime** | [Microsoft Visual C++ Redistributable x64](https://aka.ms/vs/17/release/vc_redist.x64.exe) — required by `libneedle.dll` |
 
-### ⚡ Easiest Launch (no terminal needed)
+#### ⚡ One-Click Launch (no terminal needed)
 
 Double-click **`Start FindJobs4me.bat`**.
 
@@ -123,7 +134,7 @@ On first run it automatically:
 2. Installs all dependencies
 3. Starts the app
 
-Subsequent launches are instant. See [`HOW_TO_USE.html`](HOW_TO_USE.html) for a plain-language guide.
+Subsequent launches are instant. See [`HOW_TO_USE.txt`](HOW_TO_USE.txt) or [`HOW_TO_USE.html`](HOW_TO_USE.html) for plain-language guides.
 
 ### Developer Install
 
@@ -143,12 +154,11 @@ python main.py
 
 ```powershell
 pip install pyinstaller
-.\build_exe.ps1              # Fast-starting folder build + automatic --check smoke test
-.\build_exe.ps1 -Zip         # Also creates dist\FindJobs4me-v1.2.0-win64.zip
-.\build_exe.ps1 -OneFile     # Single-file executable
+.\build_exe.ps1 -OneFile     # Lean single-file FindJobs4me.exe (~84 MB) + SHA256SUMS.txt + --check smoke test
+.\build_exe.ps1 -Zip         # Fast-starting folder build + ZIP archive
 ```
 
-Frozen `.exe` builds automatically bundle the app icon, user guide, sample resume, and cached `libneedle.dll` (wired offline via `NEEDLE2_LIB_PATH`), store user data safely in `%APPDATA%\FindJobs4me` (or portable `data\` if a `portable.flag` file is placed next to the `.exe`), and log startup/runtime crashes cleanly.
+Frozen `.exe` builds automatically bundle the app icon, user guides (`HOW_TO_USE.html`, `HOW_TO_USE.txt`), sample resume, and cached `libneedle.dll` (wired offline via `NEEDLE2_LIB_PATH`), exclude unused scientific/dev packages, store user data safely in `%APPDATA%\FindJobs4me` (or portable `data\` if a `portable.flag` file is placed next to the `.exe`), and log startup/runtime crashes cleanly.
 
 ---
 
@@ -258,39 +268,43 @@ FindJobs4me/
 ├── CONTRIBUTING.md            # Setup, code style, tests & PR guide
 ├── docs/                      # GitHub Pages landing page + screenshots
 ├── requirements.txt
-├── build_exe.ps1              # PyInstaller build script
-├── HOW_TO_USE.html            # Non-technical user guide
+├── build_exe.ps1              # Lean PyInstaller build script (+ SHA256SUMS & --check)
+├── HOW_TO_USE.txt             # Plain-language step-by-step guide
+├── HOW_TO_USE.html            # Rich browser user guide
 │
 ├── job_pilot/
-│   ├── config.py              # TOML config loader/writer, data directory resolver
+│   ├── config.py              # TOML config loader/writer, frozen/portable path resolver
 │   ├── models.py              # CandidateProfile, JobOpportunity, Pydantic schemas
 │   ├── needle_engine.py       # Needle 2 resume parsing, query planning, JD briefs
-│   ├── resume_parser.py       # PDF/DOCX/TXT extractor + semantic micro-chunker
-│   ├── job_search.py          # Skill normalization, HTML cleaner, JD skill tiers
+│   ├── resume_parser.py       # PDF/DOCX/TXT extractor (+ OCR fallback) & micro-chunker
+│   ├── resume_audit.py        # Offline ATS resume health audit & grounded outreach templates
+│   ├── job_search.py          # IT + Non-IT skill normalization, HTML cleaner, JD skill tiers
 │   ├── scoring.py             # 4-pillar explainable scorer
 │   ├── regions.py             # 36 Indian states/UTs, city map, neighbor graph
 │   ├── relevance.py           # IT vs NON-IT classifier, relative-date parser
 │   ├── scam_check.py          # Offline rule-based fake-job warning signs
-│   ├── http_cache.py          # httpx connection pool + SQLite TTL cache + rate limiter
+│   ├── http_cache.py          # httpx pool + zlib SQLite TTL/404 cache + rate limiter
 │   ├── portals.py             # 16 PortalAdapter plugins + orchestrator + deduplication
-│   ├── resume_tailor.py       # Grounded tailor, gap report, diff, PDF/DOCX export
-│   ├── database.py            # SQLite job tracker, saved searches, CSV export
-│   ├── applicator.py          # Portal launcher + clipboard Apply Kit
+│   ├── resume_tailor.py       # Grounded tailor, gap report, diff, platypus PDF/DOCX export
+│   ├── database.py            # SQLite tracker, bookmarks, manual jobs, saved searches, CSV
+│   ├── applicator.py          # Safe portal launcher, OS opener + clipboard Apply Kit
 │   ├── logging_setup.py       # Rotating file + console logger
 │   └── ui/
 │       ├── app_window.py      # Main application window, shortcuts, lifecycle
-│       ├── sidebar.py         # Resume upload, filters, search controls
-│       ├── stage.py           # 2-row non-clipping filters, job feed, cancel & portal health
+│       ├── sidebar.py         # Resume upload, Check a Job, Resume Audit, Add External Job
+│       ├── stage.py           # 2-row filters (Mode, Fresher, Saved), feed, cancel & health
 │       ├── components.py      # JobCard, FullJDModal, TailorModal, PortalLinksModal
+│       ├── career_tools.py    # ResumeAuditModal, AddApplicationModal, OutreachTemplatesModal
 │       ├── paste_job.py       # Check a Job modal: scam signs, resume fit & save to queue
-│       ├── settings_modal.py  # In-app Settings, Portal Health & Help/About modals
+│       ├── settings_modal.py  # In-app Settings, Portal Health & Help/About (+ update check)
 │       └── theme.py           # Dark/Light WCAG AA+ colour tokens & window icon helper
 │
-└── tests/                     # 74 pytest tests (offline MockTransport)
+└── tests/                     # 80 pytest tests (offline MockTransport)
     ├── conftest.py
     ├── test_adapters_and_cache.py
     ├── test_ats_adapters.py
     ├── test_audit_fixes.py
+    ├── test_career_suite.py
     ├── test_end_to_end.py
     ├── test_extraction_and_tailoring.py
     ├── test_paste_job.py
@@ -308,7 +322,7 @@ FindJobs4me/
 # Lint (zero external calls, offline)
 ruff check main.py job_pilot tests
 
-# Test suite — all 74 tests run offline, no real HTTP calls
+# Test suite — all 80 tests run offline, no real HTTP calls
 pytest tests -v
 
 # Or quick pass/fail
@@ -372,6 +386,16 @@ Please keep PRs focused — one adapter, one fix, or one improvement per PR. All
 ---
 
 ## 11. Changelog
+
+### v1.3.0 — Career Super-Suite, Non-IT Support & Lean Standalone EXE
+
+- **Offline ATS Resume Health Check** — scores your uploaded resume (0–100) across 7 deterministic recruiter/ATS checks (contact anchors, sections, quantified metrics, action verbs, keyword balance, readability) with actionable tips.
+- **Grounded Outreach & Cover Notes** — 1-click copyable Cover Note, Application Email, LinkedIn DM, and Overdue Follow-Up Email built strictly from verified profile skills (zero hallucinations).
+- **Manual "+ Add External Job / Referral"** — log applications from Naukri, Indeed, walk-ins, or referrals directly into your tracker alongside scraped jobs.
+- **Smart Filters & Bookmarks** — filter by Work Mode (`Remote / Hybrid / On-site`), `Fresher` (0–2 yrs), and `★ Saved` bookmarks (bookmarks survive queue refreshes).
+- **Recruiter-Grade PDF Export** — upgraded tailored resume PDFs from raw canvas text to `reportlab.platypus` with section rules, clear hierarchy, and hanging-indent bullets.
+- **Non-IT Skill Vocabulary & Faster Searches** — added Indian business/non-IT skills (Tally, GST, Accounting, MIS, SEO, Digital Marketing, HR, Supply Chain, AutoCAD, SolidWorks) without misclassifying non-IT roles as IT; added 30-min negative caching for dead `404` ATS boards.
+- **Lean Standalone `.exe` Build** — excluded unused scientific/dev packages from PyInstaller (`build_exe.ps1`), generated `SHA256SUMS.txt`, added manual-only "Check Updates" in Help/About, and published single-file `.exe` + `HOW_TO_USE.txt` in `.github/workflows/release.yml`.
 
 ### v1.2.0 — Standalone Workstation Upgrade & Reliability Hardening
 

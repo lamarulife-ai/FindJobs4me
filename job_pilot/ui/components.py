@@ -31,6 +31,8 @@ class JobCard(ctk.CTkFrame):
         on_requeue: Callable[[JobOpportunity], None] | None = None,
         on_tailor_resume: Callable[[JobOpportunity], None] | None = None,
         on_update_tracking: Callable[[JobOpportunity, str, str, str], None] | None = None,
+        on_toggle_bookmark: Callable[[JobOpportunity], None] | None = None,
+        on_outreach: Callable[[JobOpportunity, str], None] | None = None,
         config: AppConfig | None = None,
     ) -> None:
         super().__init__(
@@ -62,6 +64,23 @@ class JobCard(ctk.CTkFrame):
             padx=8,
             pady=3,
         ).pack(side="left", padx=(0, 6))
+
+        if on_toggle_bookmark is not None:
+            is_bm = bool(job.is_bookmarked)
+            ctk.CTkButton(
+                left_badges,
+                text="★ Saved" if is_bm else "☆ Save",
+                width=68,
+                height=24,
+                corner_radius=6,
+                fg_color=T.BADGE_MID_BG if is_bm else T.BTN_GHOST_BG,
+                hover_color=T.BTN_SECONDARY_HOVER,
+                border_width=1,
+                border_color=T.BADGE_MID_FG if is_bm else T.BORDER_SUBTLE,
+                text_color=T.BADGE_MID_FG if is_bm else T.TEXT_MUTED,
+                font=ctk.CTkFont(T.FONT_UI, 10, "bold"),
+                command=lambda: on_toggle_bookmark(job),
+            ).pack(side="left", padx=(0, 6))
 
         if job.is_new and job.status == "queued":
             self._make_pill(left_badges, "NEW", T.BADGE_INFO_BG, T.BADGE_INFO_FG).pack(side="left", padx=(0, 6))
@@ -389,6 +408,24 @@ class JobCard(ctk.CTkFrame):
             command=lambda: on_view_full(job),
         ).pack(side="left", padx=(0, 8))
 
+        if on_outreach is not None:
+            msg_tab = "Follow-Up Email" if job.status in TRACKED_APPLICATION_STATUSES else "Cover Note"
+            msg_lbl = "Follow-Up" if job.status in TRACKED_APPLICATION_STATUSES else "Cover Note"
+            ctk.CTkButton(
+                actions,
+                text=msg_lbl,
+                width=88,
+                height=34,
+                corner_radius=T.RADIUS_MD,
+                fg_color=T.BTN_GHOST_BG,
+                hover_color=T.BTN_SECONDARY_HOVER,
+                border_width=1,
+                border_color=T.BTN_SECONDARY_BORDER,
+                text_color=T.BADGE_INFO_FG,
+                font=ctk.CTkFont(T.FONT_UI, 11, "bold"),
+                command=lambda t=msg_tab: on_outreach(job, t),
+            ).pack(side="left", padx=(0, 8))
+
         if on_tailor_resume is not None:
             ctk.CTkButton(
                 actions,
@@ -443,6 +480,7 @@ class FullJDModal(ctk.CTkToplevel):
         on_approve_apply: Callable[[JobOpportunity], None],
         on_skip: Callable[[JobOpportunity], None],
         on_tailor_resume: Callable[[JobOpportunity], None] | None = None,
+        on_outreach: Callable[[JobOpportunity, str], None] | None = None,
         config: AppConfig | None = None,
     ) -> None:
         super().__init__(master)
@@ -648,6 +686,24 @@ class FullJDModal(ctk.CTkToplevel):
             font=ctk.CTkFont(T.FONT_UI, 12),
             command=self.destroy,
         ).pack(side="left", padx=(0, 8))
+
+        if on_outreach is not None:
+            msg_tab = "Follow-Up Email" if job.status in TRACKED_APPLICATION_STATUSES else "Cover Note"
+            msg_lbl = "Follow-Up" if job.status in TRACKED_APPLICATION_STATUSES else "Cover Note"
+            ctk.CTkButton(
+                right_btns,
+                text=msg_lbl,
+                width=96,
+                height=36,
+                corner_radius=T.RADIUS_MD,
+                fg_color=T.BTN_GHOST_BG,
+                hover_color=T.BTN_SECONDARY_HOVER,
+                border_width=1,
+                border_color=T.BTN_SECONDARY_BORDER,
+                text_color=T.BADGE_INFO_FG,
+                font=ctk.CTkFont(T.FONT_UI, 12, "bold"),
+                command=lambda t=msg_tab: on_outreach(job, t),
+            ).pack(side="left", padx=(0, 8))
 
         if on_tailor_resume is not None:
             ctk.CTkButton(
