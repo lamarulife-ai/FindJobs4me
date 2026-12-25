@@ -4,7 +4,6 @@ theme = "dark"
 page_size = 10
 followup_default_days = 7
 copy_apply_kit = false
-window_geometry = "1248x644+16+14"
 
 [storage]
 use_appdata = false

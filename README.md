@@ -96,7 +96,7 @@ FindJobs4me runs **entirely on your machine**. Upload your resume once → it au
 - **Delete All My Data** — one-click privacy wipe of all local SQLite data
 
 ### 🎨 Standalone Desktop Workstation
-- **Single-File Windows `.exe`** (~84 MB, no Python install needed) or source launch via `Start FindJobs4me.bat`
+- **Single-File Windows `.exe`** (~66 MB, no Python install needed) or source launch via `Start FindJobs4me.bat`
 - **Dark (Obsidian)** and **Light (Editorial White)** WCAG AA+ themes with native Windows taskbar/window icon and remembered window geometry
 - **In-App Settings (`Ctrl+,`)** — configure free API keys (Adzuna, Jooble), ATS company slugs, scoring weights, cache TTL, and open data/log folders without hand-editing `config.toml`
 - **Portal Health & Cache Modal** — inspect live adapter status, clear/compact the zlib-compressed HTTP cache (with 30-min 404 negative caching), and cancel long searches cleanly
@@ -154,7 +154,7 @@ python main.py
 
 ```powershell
 pip install pyinstaller
-.\build_exe.ps1 -OneFile     # Lean single-file FindJobs4me.exe (~84 MB) + SHA256SUMS.txt + --check smoke test
+.\build_exe.ps1 -OneFile     # Lean single-file FindJobs4me.exe (~66 MB) + SHA256SUMS.txt + --check smoke test
 .\build_exe.ps1 -Zip         # Fast-starting folder build + ZIP archive
 ```
 

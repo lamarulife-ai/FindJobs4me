@@ -238,7 +238,8 @@ def build_main_stage(app) -> None:
         font=ctk.CTkFont(T.FONT_UI, 12),
     )
     app.filter_entry.grid(row=0, column=0, sticky="ew", padx=(0, 6))
-    app.filter_entry.bind("<KeyRelease>", lambda _e: app._reset_and_refresh())
+    app.filter_entry.bind("<KeyRelease>", lambda _e: app._schedule_filter_refresh())
+    app.filter_entry.bind("<Return>", lambda _e: app._reset_and_refresh())
 
     app.bookmarked_only_var = ctk.BooleanVar(value=False)
     app.bookmarked_only_chk = ctk.CTkCheckBox(

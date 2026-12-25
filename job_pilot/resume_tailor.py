@@ -7,14 +7,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from xml.sax.saxutils import escape as _xml_escape
 
-from docx import Document
-from docx.shared import Pt
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import LETTER
-from reportlab.lib.styles import ParagraphStyle
-from reportlab.lib.units import inch
-from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
-
 from job_pilot.config import AppConfig, load_config
 from job_pilot.job_search import detect_skills_in_text, normalize_skill, normalize_skill_list
 from job_pilot.models import CandidateProfile, JobOpportunity
@@ -316,6 +308,13 @@ class ResumeTailorService:
         return rejected
 
     def export_pdf(self, profile: CandidateProfile, job: JobOpportunity, plan: TailoredResumePlan) -> Path:
+        # Lazy-import ReportLab so app cold startup doesn't pay PDF layout import cost
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import LETTER
+        from reportlab.lib.styles import ParagraphStyle
+        from reportlab.lib.units import inch
+        from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
+
         self._enforce_grounding_before_export(profile, plan)
         fname = f"Tailored_{_safe_filename(job.company)}_{_safe_filename(job.title)}.pdf"
         target = self.output_dir / fname
@@ -415,6 +414,10 @@ class ResumeTailorService:
         return target
 
     def export_docx(self, profile: CandidateProfile, job: JobOpportunity, plan: TailoredResumePlan) -> Path:
+        # Lazy-import python-docx only when exporting Word resumes
+        from docx import Document
+        from docx.shared import Pt
+
         self._enforce_grounding_before_export(profile, plan)
         fname = f"Tailored_{_safe_filename(job.company)}_{_safe_filename(job.title)}.docx"
         target = self.output_dir / fname

@@ -68,13 +68,18 @@ if (Test-Path "sample_data\sample_resume_alex_rivera.pdf") {
     $pyiArgs += @("--add-data", "sample_data\sample_resume_alex_rivera.pdf;sample_data")
 }
 
-# Exclude heavy global/dev packages never used by FindJobs4me (~110+ MB savings!)
+# Exclude heavy global/dev/optional packages never used by FindJobs4me (~140+ MB savings!)
 $excludeModules = @(
     "numpy", "pandas", "scipy", "numba", "llvmlite", "matplotlib",
     "torch", "torchvision", "tensorflow", "sklearn", "cv2", "sympy",
     "pyarrow", "openpyxl", "IPython", "jupyter", "notebook",
     "pytest", "hypothesis", "playwright", "deepeval", "openai", "anthropic",
-    "sqlalchemy", "botocore", "boto3", "grpc", "tkinter.test", "pydoc_data"
+    "sqlalchemy", "botocore", "boto3", "grpc", "tkinter.test", "pydoc_data",
+    "hf_xet", "soundfile", "_soundfile_data", "rich", "pygments",
+    "lxml.objectify", "PIL._avif", "PIL.AvifImagePlugin", "cryptography",
+    "needle.environments", "needle.playground", "needle.cli",
+    "babel", "wcwidth", "markdown_it", "jedi", "parso", "zmq", "tornado",
+    "xmlrpc", "pdb", "doctest"
 )
 foreach ($mod in $excludeModules) {
     $pyiArgs += @("--exclude-module", $mod)
@@ -82,8 +87,10 @@ foreach ($mod in $excludeModules) {
 
 $pyiArgs += @(
     "--collect-all", "customtkinter",
-    "--collect-all", "needle",
     "--collect-data", "reportlab",
+    "--hidden-import", "needle",
+    "--hidden-import", "needle.agent.tools",
+    "--hidden-import", "needle.agent.fetch",
     "--hidden-import", "PIL._tkinter_finder",
     "--hidden-import", "lxml.etree",
     "--hidden-import", "lxml.html",

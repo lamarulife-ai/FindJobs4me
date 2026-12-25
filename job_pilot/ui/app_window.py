@@ -86,6 +86,7 @@ class FindJobs4meApp(ctk.CTk):
         self._ui_queue: queue.Queue[tuple[str, object]] = queue.Queue()
         self._cancel_search_event = threading.Event()
         self._poll_after_id: str | None = None
+        self._filter_debounce_id: str | None = None
         self._closing = False
         self._search_days: int | None = None
         self._page_size: int = self.config.page_size
@@ -187,6 +188,12 @@ class FindJobs4meApp(ctk.CTk):
             except Exception:
                 pass
             self._poll_after_id = None
+        if self._filter_debounce_id is not None:
+            try:
+                self.after_cancel(self._filter_debounce_id)
+            except Exception:
+                pass
+            self._filter_debounce_id = None
         try:
             self._sync_profile_from_sidebar()
         except Exception:
@@ -256,8 +263,23 @@ class FindJobs4meApp(ctk.CTk):
         self._on_tab_changed(tab_name)
 
     def _reset_and_refresh(self) -> None:
+        if self._filter_debounce_id is not None:
+            try:
+                self.after_cancel(self._filter_debounce_id)
+            except Exception:
+                pass
+            self._filter_debounce_id = None
         self._visible_limit = self._page_size
         self._refresh_main_view()
+
+    def _schedule_filter_refresh(self, delay_ms: int = 150) -> None:
+        """Debounce keyword filter keystrokes so typing does not rebuild JobCards on every letter."""
+        if self._filter_debounce_id is not None:
+            try:
+                self.after_cancel(self._filter_debounce_id)
+            except Exception:
+                pass
+        self._filter_debounce_id = self.after(delay_ms, self._reset_and_refresh)
 
     # =========================================================================
     # State Sync & View Rendering

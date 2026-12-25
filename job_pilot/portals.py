@@ -158,6 +158,39 @@ def _mentions_india(text: str) -> bool:
     return "india" in (text or "").lower() or classify_indian_region(text or "") is not None
 
 
+def _run_boards_concurrently(
+    slugs: tuple[str, ...],
+    fetch_one: Callable[[str], tuple[list[JobOpportunity], str | None]],
+    client: CachedHttpClient,
+    max_workers: int = 4,
+) -> tuple[list[JobOpportunity], list[str]]:
+    """Fetch multiple ATS company boards with bounded concurrency to overlap HTTP latency."""
+    results: list[JobOpportunity] = []
+    failures: list[str] = []
+    if len(slugs) <= 1:
+        for slug in slugs:
+            if client.is_cancelled():
+                break
+            jobs, err = fetch_one(slug)
+            results.extend(jobs)
+            if err:
+                failures.append(err)
+        return results, failures
+
+    with ThreadPoolExecutor(max_workers=min(max_workers, len(slugs))) as pool:
+        futures = {pool.submit(fetch_one, slug): slug for slug in slugs}
+        for fut in as_completed(futures):
+            try:
+                jobs, err = fut.result()
+            except Exception as exc:
+                failures.append(f"{futures[fut]}: {type(exc).__name__}")
+                continue
+            results.extend(jobs)
+            if err:
+                failures.append(err)
+    return results, failures
+
+
 def needs_full_jd(job: JobOpportunity) -> bool:
     # Official JSON APIs always return the full JD — skip the extra hydration HTTP call.
     # For scrape-based sources use a lower 150-char threshold (not 260) to avoid
@@ -646,22 +679,20 @@ class GreenhouseAdapter(PortalAdapter):
             self._healthy = True
             self._health_detail = "not configured"
             return []
-        results: list[JobOpportunity] = []
-        failures: list[str] = []
-        for board in self.boards:
+
+        def _fetch_board(board: str) -> tuple[list[JobOpportunity], str | None]:
             if client.is_cancelled():
-                break
+                return [], None
             url = f"https://boards-api.greenhouse.io/v1/boards/{quote_plus(board)}/jobs?content=true"
             res = client.get(url, bypass_cache=bypass_cache)
             if res.status_code != 200:
-                failures.append(f"{board}: {res.error or f'HTTP {res.status_code}'}")
-                continue
+                return [], f"{board}: {res.error or f'HTTP {res.status_code}'}"
             try:
                 payload = json.loads(res.text)
             except Exception:
-                failures.append(f"{board}: bad JSON")
-                continue
+                return [], f"{board}: bad JSON"
             company = board.replace("-", " ").replace("_", " ").title()
+            batch: list[JobOpportunity] = []
             for item in payload.get("jobs") or []:
                 title = str(item.get("title") or "").strip()
                 job_url = str(item.get("absolute_url") or "").strip()
@@ -682,7 +713,7 @@ class GreenhouseAdapter(PortalAdapter):
                     if isinstance(d, dict) and d.get("name")
                 ][:5]
                 remote = "remote" in location.lower() or "remote" in title.lower()
-                results.append(
+                batch.append(
                     JobOpportunity(
                         job_id=_make_id("greenhouse", board, title, job_url),
                         title=title,
@@ -699,6 +730,9 @@ class GreenhouseAdapter(PortalAdapter):
                         full_description=jd,
                     )
                 )
+            return batch, None
+
+        results, failures = _run_boards_concurrently(self.boards, _fetch_board, client)
         if failures and len(failures) == len(self.boards):
             self._mark_unhealthy("all boards failed")
         else:
@@ -1414,24 +1448,21 @@ class AshbyAdapter(PortalAdapter):
             return []
 
         keywords = _keyword_tokens(queries)
-        results: list[JobOpportunity] = []
-        failures: list[str] = []
 
-        for slug in self.companies:
+        def _fetch_company(slug: str) -> tuple[list[JobOpportunity], str | None]:
             if client.is_cancelled():
-                break
+                return [], None
             url = f"https://api.ashbyhq.com/posting-api/job-board/{quote_plus(slug)}"
             res = client.get(url, bypass_cache=bypass_cache)
             if res.status_code != 200:
-                failures.append(f"{slug}: {res.error or f'HTTP {res.status_code}'}")
-                continue
+                return [], f"{slug}: {res.error or f'HTTP {res.status_code}'}"
             try:
                 payload = json.loads(res.text)
             except Exception:
-                failures.append(f"{slug}: bad JSON")
-                continue
+                return [], f"{slug}: bad JSON"
 
             company = slug.replace("-", " ").replace("_", " ").title()
+            batch: list[JobOpportunity] = []
             for item in payload.get("jobs") or []:
                 title = str(item.get("title") or "").strip()
                 job_url = str(item.get("jobUrl") or item.get("applyUrl") or "").strip()
@@ -1440,7 +1471,6 @@ class AshbyAdapter(PortalAdapter):
                 team_raw = item.get("teamName")
                 team = " ".join(str(t) for t in team_raw if t) if isinstance(team_raw, list) else str(team_raw or "")
                 dept = str(item.get("departmentName") or team or "").strip()
-                # Filter to relevant roles
                 combined = f"{title} {team} {dept}".lower()
                 if keywords and not _matches_any_keyword(combined, keywords):
                     continue
@@ -1457,7 +1487,7 @@ class AshbyAdapter(PortalAdapter):
                     continue
                 jd = clean_html_to_readable_text(str(item.get("descriptionHtml") or item.get("description") or ""))
                 is_remote = bool(item.get("isRemote")) or "remote" in location.lower()
-                results.append(
+                batch.append(
                     JobOpportunity(
                         job_id=_make_id("ashby", slug, title, job_url),
                         title=title,
@@ -1474,7 +1504,9 @@ class AshbyAdapter(PortalAdapter):
                         full_description=jd or f"{title} at {company}.",
                     )
                 )
+            return batch, None
 
+        results, failures = _run_boards_concurrently(self.companies, _fetch_company, client)
         if failures and len(failures) == len(self.companies):
             self._mark_unhealthy("all boards failed")
         else:
@@ -1510,22 +1542,18 @@ class WorkableAdapter(PortalAdapter):
             return []
 
         keywords = _keyword_tokens(queries)
-        results: list[JobOpportunity] = []
-        failures: list[str] = []
 
-        for slug in self.companies:
+        def _fetch_company(slug: str) -> tuple[list[JobOpportunity], str | None]:
             if client.is_cancelled():
-                break
+                return [], None
             url = f"https://apply.workable.com/api/v3/accounts/{quote_plus(slug)}/jobs"
             res = client.get(url, bypass_cache=bypass_cache)
             if res.status_code != 200:
-                failures.append(f"{slug}: {res.error or f'HTTP {res.status_code}'}")
-                continue
+                return [], f"{slug}: {res.error or f'HTTP {res.status_code}'}"
             try:
                 payload = json.loads(res.text)
             except Exception:
-                failures.append(f"{slug}: bad JSON")
-                continue
+                return [], f"{slug}: bad JSON"
 
             company = slug.replace("-", " ").replace("_", " ").title()
             if isinstance(payload, list):
@@ -1534,6 +1562,7 @@ class WorkableAdapter(PortalAdapter):
                 workable_items = payload.get("results") or payload.get("jobs") or []
             else:
                 workable_items = []
+            batch: list[JobOpportunity] = []
             for item in workable_items:
                 if not isinstance(item, dict):
                     continue
@@ -1561,7 +1590,7 @@ class WorkableAdapter(PortalAdapter):
                     or "remote" in location.lower()
                 )
                 jd = clean_html_to_readable_text(str(item.get("description") or ""))
-                results.append(
+                batch.append(
                     JobOpportunity(
                         job_id=_make_id("workable", slug, title, job_url),
                         title=title,
@@ -1578,7 +1607,9 @@ class WorkableAdapter(PortalAdapter):
                         full_description=jd or f"{title} at {company}.",
                     )
                 )
+            return batch, None
 
+        results, failures = _run_boards_concurrently(self.companies, _fetch_company, client)
         if failures and len(failures) == len(self.companies):
             self._mark_unhealthy("all companies failed")
         else:
@@ -1709,24 +1740,21 @@ class SmartRecruitersAdapter(PortalAdapter):
             return []
 
         keywords = _keyword_tokens(queries)
-        results: list[JobOpportunity] = []
-        failures: list[str] = []
 
-        for slug in self.companies:
+        def _fetch_company(slug: str) -> tuple[list[JobOpportunity], str | None]:
             if client.is_cancelled():
-                break
+                return [], None
             url = f"https://api.smartrecruiters.com/v1/companies/{quote_plus(slug)}/postings"
             res = client.get(url, bypass_cache=bypass_cache)
             if res.status_code != 200:
-                failures.append(f"{slug}: {res.error or f'HTTP {res.status_code}'}")
-                continue
+                return [], f"{slug}: {res.error or f'HTTP {res.status_code}'}"
             try:
                 payload = json.loads(res.text)
             except Exception:
-                failures.append(f"{slug}: bad JSON")
-                continue
+                return [], f"{slug}: bad JSON"
 
             company = slug.replace("-", " ").replace("_", " ").title()
+            batch: list[JobOpportunity] = []
             for item in payload.get("content") or []:
                 if not isinstance(item, dict):
                     continue
@@ -1761,7 +1789,7 @@ class SmartRecruitersAdapter(PortalAdapter):
                         desc = sections.get("jobDescription")
                         if isinstance(desc, dict):
                             jd = clean_html_to_readable_text(str(desc.get("text") or ""))
-                results.append(
+                batch.append(
                     JobOpportunity(
                         job_id=_make_id("sr", slug, title, job_url),
                         title=title,
@@ -1778,7 +1806,9 @@ class SmartRecruitersAdapter(PortalAdapter):
                         full_description=jd or f"{title} at {company} ({location}).",
                     )
                 )
+            return batch, None
 
+        results, failures = _run_boards_concurrently(self.companies, _fetch_company, client)
         if failures and len(failures) == len(self.companies):
             self._mark_unhealthy("all companies failed")
         else:
@@ -1858,7 +1888,7 @@ class WebJobSearchService:
         self.http = CachedHttpClient(
             cache=self.cache,
             retries=self.config.http_retries,
-            rate_limit_seconds=0.0 if transport is not None else 0.3,
+            rate_limit_seconds=0.0 if transport is not None else 0.18,
             backoff_base=0.0 if transport is not None else 0.5,
             transport=transport,
             host_rate_limits=host_limits,
